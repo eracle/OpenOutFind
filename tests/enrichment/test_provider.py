@@ -1,19 +1,19 @@
 # tests/enrichment/test_provider.py
-"""The finder seam: which vendor an install resolves with, and how a lookup lands.
+"""The finder seam: which vendor a run resolves with, and how a lookup lands.
 
-Two properties matter here. **Selection** — a key is all it takes. And
-**interchangeability** — a sync provider and an async one must leave the deal in the
-same states with the same contribution, differing only in whether it passes through
-FINDING_EMAIL on the way. Upstream ships only an async finder, so the sync one is a
-stub standing in for whatever a fork adds.
+Two properties matter here. **Selection** — one finder per run, named by
+``OPENOUTFIND_EMAIL_FINDER``, BetterContact when blank. And **interchangeability** — a
+sync provider and an async one must leave the deal in the same states, differing only in
+whether it passes through FINDING_EMAIL on the way.
 """
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from openoutfind.core.errors import ErrorType, OpenOutFindError
 from openoutfind.crm.models import DealState
-from openoutfind.enrichment import bettercontact, provider
+from openoutfind.enrichment import apollo, bettercontact, provider
 from openoutfind.enrichment.lookup import buy_address
 from openoutfind.enrichment.provider import Lookup, PollOutcome
 from tests.factories import DealFactory, LeadFactory
@@ -24,8 +24,8 @@ def config(db, configure):
     return configure
 
 
-def _key(configure, bc=""):
-    configure(bettercontact_api_key=bc)
+def _key(configure, bc="", **values):
+    configure(bettercontact_api_key=bc, **values)
 
 
 def _ready_to_find(site_config):
@@ -35,10 +35,11 @@ def _ready_to_find(site_config):
     )
 
 
-def _sync_finder(outcome: PollOutcome):
+def _sync_finder(outcome: PollOutcome, contributes=True):
     """A finder that answers in the same call, the way a match-style API does."""
     return SimpleNamespace(
         NAME="syncfinder",
+        CONTRIBUTES=contributes,
         is_configured=lambda: True,
         start=MagicMock(return_value=Lookup(outcome=outcome)),
     )
@@ -52,16 +53,34 @@ class TestActive:
     def test_no_key_means_no_finder(self, config):
         _key(config)
         assert provider.active() is None
-        assert provider.configured() == []
 
-    def test_the_key_selects_bettercontact_with_no_setting(self, config):
+    def test_bettercontact_with_no_setting(self, config):
         _key(config, bc="secret")
         assert provider.active() is bettercontact
-        assert provider.configured() == [bettercontact]
+
+    def test_the_setting_chooses_apollo(self, config):
+        _key(config, bc="secret", email_finder="apollo", apollo_api_key="ak")
+        assert provider.active() is apollo
+
+    def test_the_chosen_finder_without_its_key_is_none_never_the_other(self, config):
+        """One finder per run: no key for the chosen one is no finder, not a fallback."""
+        _key(config, bc="secret", email_finder="apollo")
+        assert provider.active() is None
+
+    def test_an_unknown_finder_name_is_bad_config(self, config):
+        _key(config, bc="secret", email_finder="apolo")
+        with pytest.raises(OpenOutFindError) as exc:
+            provider.active()
+        assert exc.value.error_type == ErrorType.BAD_CONFIG
 
     def test_a_handle_is_polled_by_the_vendor_that_minted_it(self):
         assert provider.by_name("bettercontact") is bettercontact
+        assert provider.by_name("apollo") is apollo
         assert provider.by_name("") is None
+
+    @pytest.mark.parametrize("module", [bettercontact, apollo])
+    def test_every_shipped_finder_has_the_whole_interface(self, module):
+        assert [name for name in provider.INTERFACE if not hasattr(module, name)] == []
 
 
 # ── interchangeability ────────────────────────────────────────────
@@ -107,3 +126,15 @@ class TestEitherTransportResolves:
             buy_address(deal)
 
         assert contribute.call_args.args[2] == "syncfinder"
+
+    def test_a_finder_that_may_not_share_is_never_given_back(self, config, site_config):
+        """Apollo's terms forbid sharing its data, and the hub cache is shared."""
+        deal = _ready_to_find(site_config)
+        finder = _sync_finder(PollOutcome(running=False, email="alice@acme.com"),
+                              contributes=False)
+
+        with patch.object(provider, "active", return_value=finder), \
+             patch("openoutfind.contacts.service.contribute") as contribute:
+            assert buy_address(deal) == DealState.RESOLVED
+
+        contribute.assert_not_called()

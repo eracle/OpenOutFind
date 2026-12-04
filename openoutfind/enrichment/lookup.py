@@ -196,7 +196,8 @@ def _finish(deal, finder, outcome) -> DealState:
     Shared by both transports on purpose: a synchronous provider reaches it straight
     from ``_submit`` and an async one from ``check_lookup``, and the deal must come to
     rest identically either way. The hub give-back is stamped with the provider that
-    paid for the address, so the store records which vendor a contact came from.
+    paid for the address, so the store records which vendor a contact came from, and is
+    skipped for a provider whose terms forbid sharing what it returns (``CONTRIBUTES``).
     """
     from openoutfind.contacts import service as contacts
 
@@ -210,7 +211,8 @@ def _finish(deal, finder, outcome) -> DealState:
 
     deal.lead.email = outcome.email
     _store_identity(deal.lead, outcome)
-    contacts.contribute(deal.lead, [outcome.email], finder.NAME)
+    if finder.CONTRIBUTES:
+        contacts.contribute(deal.lead, [outcome.email], finder.NAME)
     logger.info("%s", step_line(
         "hit", f"{outcome.email} → RESOLVED", glyph="✓", color="green"))
     return DealState.RESOLVED

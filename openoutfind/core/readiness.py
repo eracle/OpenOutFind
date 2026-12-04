@@ -41,6 +41,7 @@ from openoutfind.core.config import (
 )
 from openoutfind.core import company_cap
 from openoutfind.core.errors import ErrorType, OpenOutFindError
+from openoutfind.enrichment import provider
 
 logger = logging.getLogger(__name__)
 
@@ -63,11 +64,14 @@ def check_ready() -> None:
             ErrorType.ONBOARDING_INCOMPLETE,
             "not ready to find — set " + ", ".join(unsatisfied) + ".\n"
             f"Optional: {ENV_PREFIX}LLM_API_BASE (required for openai_compatible:*), "
-            f"{OPERATOR_EMAIL}, {ENV_PREFIX}OPERATOR_COUNTRY.",
+            f"{OPERATOR_EMAIL}, {ENV_PREFIX}OPERATOR_COUNTRY, "
+            f"{ENV_PREFIX}EMAIL_FINDER with {ENV_PREFIX}APOLLO_API_KEY.",
         )
 
-    # A malformed cap stops the run here, before any page is fetched or verdict asked.
+    # A malformed cap or finder name stops the run here, before any page is fetched or
+    # verdict asked.
     company_cap.limit()
+    provider.chosen()
 
     if not _agent_qualify_active():
         _check_llm()

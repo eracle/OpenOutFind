@@ -44,6 +44,7 @@ these — which is also why nothing ever has to be re-entered in a container or 
 | campaign | `OPENOUTFIND_PRODUCT_DOCS`, `OPENOUTFIND_CAMPAIGN_TARGET`; optional `OPENOUTFIND_MAX_PER_COMPANY` — at most N fits from one company |
 | llm | `OPENOUTFIND_AI_MODEL`, `OPENOUTFIND_LLM_API_KEY` |
 | bettercontact | `OPENOUTFIND_BETTERCONTACT_API_KEY` |
+| finder | optional: `OPENOUTFIND_EMAIL_FINDER` — `bettercontact` (default) or `apollo`, the one finder that buys addresses; `OPENOUTFIND_APOLLO_API_KEY` for Apollo. Search stays on BetterContact either way |
 | account | optional: `OPENOUTFIND_OPERATOR_EMAIL` — the install's contacts-store identity; `OPENOUTFIND_OPERATOR_COUNTRY` — an EEA/UK/CH country stops contributing to the contacts store |
 
 ```bash

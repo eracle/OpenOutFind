@@ -76,6 +76,15 @@ class TestAGivenRunIsReady:
         assert User.objects.get().email == "me@example.com"
         register.assert_called_once()
 
+    def test_a_misspelt_email_finder_stops_the_run(self, ready, configure):
+        """A typo must not quietly turn the paid lookup off."""
+        configure(**READY, email_finder="apolo")
+
+        with pytest.raises(OpenOutFindError) as exc:
+            readiness.check_ready()
+
+        assert exc.value.error_type == ErrorType.BAD_CONFIG
+
     def test_the_model_is_pinged_every_run(self, ready):
         """Nothing is stored, so nothing is trusted from last time: a key rotated out
         from under a timer fails here rather than mid-pass with a lead in hand."""

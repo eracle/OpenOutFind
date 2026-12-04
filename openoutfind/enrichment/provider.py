@@ -1,9 +1,11 @@
 # openoutfind/enrichment/provider.py
-"""The email-finder seam: one interface, one configured provider, two transports.
+"""The email-finder seam: one interface, one chosen provider, two transports.
 
 ``lookup.py`` drives *a* provider, never a named one. Which module answers is decided
-here by ``active()`` — today that is BetterContact whenever its key is set, the only
-finder upstream ships.
+here by ``active()``: the one ``OPENOUTFIND_EMAIL_FINDER`` names, ``bettercontact`` when
+it is blank, ``apollo`` the other finder upstream ships. **One finder per run, no
+fallback**: a miss on the chosen finder is a miss. Discovery is not behind this seam and
+stays on BetterContact's Lead Finder whichever finder resolves the addresses.
 
 **The interface spans sync and async, because finders differ.** BetterContact is a
 waterfall that takes seconds to minutes: ``start`` fires a job and returns a handle, the
@@ -17,17 +19,20 @@ open for minutes per lead. So ``start`` returns a ``Lookup`` that is *either* a 
 A provider module is a plain module — no classes to register, no plugin table. It
 implements:
 
-    NAME            str, the wire value for the hub's contribution origin
-    SIGNUP_URL      str, the one attributed path to an account
+    NAME            str, the wire value for the hub's contribution origin, and the
+                    value OPENOUTFIND_EMAIL_FINDER names it by
+    SIGNUP_URL      str, the one path to an account
+    CONTRIBUTES     bool — may a hit be given back to the hub's shared cache
     is_configured() bool — is there a key
     credit_balance() int — raises ProviderUnavailable if it cannot be read
     start(url)      Lookup — resolved outright, or a handle
     poll_once(id)   PollOutcome — async providers only; sync ones never see a call
 
-**Adding a provider (including in a fork).** Write the module against the six names
+``INTERFACE`` lists them, and a test holds every shipped module to it.
+
+**Adding a provider (including in a fork).** Write the module against the seven names
 above, add it to ``_providers()`` below and give it a key in ``core/config.py`` — that
-is the whole integration; nothing else in the codebase names a vendor. With more than
-one key set, the first configured entry in ``_providers()`` wins.
+is the whole integration; nothing else in the codebase names a vendor.
 
 ``NAME`` is the part that leaves the machine. ``lookup`` passes it straight to
 ``contacts.contribute`` as the give-back's ``origin``, and it travels to the hub as
@@ -98,16 +103,42 @@ class Lookup:
         return self.outcome is None
 
 
-def _providers() -> tuple:
-    """Every finder upstream ships, in the order ``active`` prefers them."""
-    from openoutfind.enrichment import bettercontact
+INTERFACE = ("NAME", "SIGNUP_URL", "CONTRIBUTES", "is_configured", "credit_balance",
+             "start", "poll_once")
 
-    return (bettercontact,)
+DEFAULT_FINDER = "bettercontact"
+
+
+def _providers() -> tuple:
+    """Every finder upstream ships."""
+    from openoutfind.enrichment import apollo, bettercontact
+
+    return (bettercontact, apollo)
+
+
+def chosen():
+    """The provider module ``OPENOUTFIND_EMAIL_FINDER`` names, configured or not.
+
+    Raises ``bad_config`` on a name no finder answers to: a typo must stop the run, not
+    quietly turn the paid lookup off.
+    """
+    from openoutfind.core.config import SiteConfig, variable_for
+    from openoutfind.core.errors import OpenOutFindError
+
+    name = SiteConfig.load().email_finder.lower() or DEFAULT_FINDER
+    module = by_name(name)
+    if module is None:
+        names = ", ".join(finder.NAME for finder in _providers())
+        raise OpenOutFindError(
+            ErrorType.BAD_CONFIG,
+            f"{variable_for('email_finder')}={name!r} names no finder; use one of: {names}")
+    return module
 
 
 def active():
-    """The provider module this install resolves with, or ``None`` if none is configured."""
-    return next((module for module in _providers() if module.is_configured()), None)
+    """The provider module this run resolves with, or ``None`` if its key is not set."""
+    module = chosen()
+    return module if module.is_configured() else None
 
 
 def by_name(name: str):
@@ -117,9 +148,3 @@ def by_name(name: str):
     vendor is configured *now*.
     """
     return next((module for module in _providers() if module.NAME == name), None)
-
-
-def configured() -> list:
-    """Every provider module with a key set — for ``status``, which reports on all of
-    them rather than only the one that would run."""
-    return [module for module in _providers() if module.is_configured()]

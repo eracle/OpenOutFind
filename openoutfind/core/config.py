@@ -77,6 +77,12 @@ class SiteConfig:
     # paid email lookup behind `--emails`.
     bettercontact_api_key: str = ""
 
+    # Which finder resolves the addresses, one per run: `bettercontact` (the default,
+    # when blank) or `apollo`. Discovery stays on BetterContact either way.
+    # `enrichment/provider.py:active`.
+    email_finder: str = ""
+    apollo_api_key: str = ""
+
     # The operator's own ISO-3166 alpha-2 jurisdiction — not to be confused with
     # `Lead.country_code`, the per-lead target country an ICP search surfaced someone
     # under. Optional: an EEA/UK/CH country turns the contacts-store give-back off

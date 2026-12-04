@@ -34,6 +34,9 @@ logger = logging.getLogger(__name__)
 
 NAME = "bettercontact"
 
+# A paid hit is given back to the hub's contacts cache (`lookup._finish`).
+CONTRIBUTES = True
+
 SIGNUP_URL = "https://openoutreach.app/go/email-finder"
 """The one path to an account, and it lives here so no caller can write it without the
 affiliate parameter.

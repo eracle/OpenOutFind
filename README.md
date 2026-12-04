@@ -153,6 +153,8 @@ That's it. **No mailbox**, no social-network account, no spreadsheets, no lead d
 
 The BetterContact link above is an **affiliate link** — signing up through it supports the project, at no markup to you.
 
+**Apollo can buy the addresses instead.** Set `OPENOUTFIND_EMAIL_FINDER=apollo` and `OPENOUTFIND_APOLLO_API_KEY`, and the paid lookup runs on Apollo's `people/match` (one credit a person matched, none when it finds nobody). Search stays on Lead Finder either way, so the BetterContact key is still required. An address Apollo resolved is never given back to the contacts store, since Apollo's terms forbid sharing its data.
+
 ---
 
 ## ⚡ Quick Start
