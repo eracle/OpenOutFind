@@ -147,11 +147,26 @@ class TestFailureModes:
 class TestCreditBalance:
 
     def test_the_day_window_for_the_match_endpoint_is_the_balance(self, keyed):
+        # The live payload's shape: each key a JSON list of the endpoint and its action.
         payload = {
-            "['api/v1/people/match', 'match']": {
+            '["api/v1/contacts", "match"]': {
+                "day": {"limit": 600, "consumed": 0, "left_over": 600},
+            },
+            '["api/v1/people", "bulk_match"]': {
+                "day": {"limit": 600, "consumed": 0, "left_over": 600},
+            },
+            '["api/v1/people", "match"]': {
                 "minute": {"limit": 50, "consumed": 1, "left_over": 49},
                 "day": {"limit": 600, "consumed": 100, "left_over": 500},
             },
+        }
+        with _post(payload):
+            assert apollo.credit_balance() == 500
+
+    def test_a_key_that_is_not_a_json_list_is_skipped(self, keyed):
+        payload = {
+            "people/match": {"day": {"left_over": 7}},
+            '["api/v1/people", "match"]': {"day": {"left_over": 500}},
         }
         with _post(payload):
             assert apollo.credit_balance() == 500

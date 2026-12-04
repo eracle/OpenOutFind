@@ -26,6 +26,7 @@ hub's contacts cache is a cache shared across installs.
 """
 from __future__ import annotations
 
+import json
 import logging
 
 import requests
@@ -47,6 +48,7 @@ CONTRIBUTES = False
 
 _MATCH_URL = "https://api.apollo.io/api/v1/people/match"
 _USAGE_URL = "https://api.apollo.io/api/v1/usage_stats/api_usage_stats"
+_MATCH_ENDPOINT = ("api/v1/people", "match")
 _HTTP_TIMEOUT_S = 30
 
 # Same 429 policy as BetterContact: back off, never retry at speed. Apollo publishes
@@ -134,14 +136,29 @@ def _to_outcome(person: dict) -> PollOutcome:
 
 
 def _as_credit_count(body: dict) -> int:
-    """The day's ``left_over`` for ``people/match``; raises when the payload has none."""
-    for key, windows in body.items():
-        if "people/match" in str(key) and isinstance(windows, dict):
-            left = (windows.get("day") or {}).get("left_over")
-            if isinstance(left, (int, float)):
-                return int(left)
+    """The day's ``left_over`` for ``people/match``; raises when the payload has none.
+
+    Each key is a JSON list of the endpoint and its action, ``'["api/v1/people", "match"]'``,
+    beside look-alikes such as ``contacts/match`` and ``people/bulk_match``.
+    """
+    windows = next(
+        (value for key, value in body.items() if _endpoint_of(key) == _MATCH_ENDPOINT),
+        None,
+    )
+    left = ((windows or {}).get("day") or {}).get("left_over")
+    if isinstance(left, (int, float)):
+        return int(left)
 
     raise ApolloUnavailable(f"Apollo returned no readable usage for people/match: {body!r}")
+
+
+def _endpoint_of(key: str) -> tuple | None:
+    """A usage-stats key decoded to ``(path, action)``, or None if it is not one."""
+    try:
+        decoded = json.loads(key)
+    except (TypeError, ValueError):
+        return None
+    return tuple(decoded) if isinstance(decoded, list) else None
 
 
 # ── Transport ──────────────────────────────────────────────────────
