@@ -16,8 +16,9 @@ GDPR-gated field this product has no use for, the mobile is eight credits, and e
 flag switches the endpoint to asynchronous webhook delivery. ``run_waterfall_email`` is
 off too: it can bill per vendor lookup regardless of result.
 
-**A miss costs nothing.** Apollo charges 1 credit for a matched person and 0 when it
-finds none.
+**A miss is not always free.** Apollo charges "1 credit for demographics or email", and
+0 only when it finds neither, so a person matched without a usable email still costs a
+credit. (`docs.apollo.io`, people enrichment.)
 
 **An Apollo address is never given back to the hub** (``CONTRIBUTES``). Apollo's API
 terms license the data for the key holder's internal use and forbid sharing it, and the
@@ -155,8 +156,11 @@ def _require_key() -> str:
     return api_key
 
 
-def _post(url: str, body: dict) -> dict:
-    """POST *body* to *url* and return the decoded response.
+def _post(url: str, params: dict) -> dict:
+    """POST to *url* with *params* in the query string, and return the decoded response.
+
+    Apollo's spec puts every ``people/match`` parameter in the query and gives the
+    operation no request body, so a JSON body would be ignored and match nobody.
 
     Every failure becomes ``ApolloUnavailable`` typed by what a reader should do about
     it: a 401/403 is the key or the plan, a 402 an empty wallet, a network drop transient.
@@ -171,7 +175,7 @@ def _post(url: str, body: dict) -> dict:
     })
 
     try:
-        response = session.post(url, json=body, timeout=_HTTP_TIMEOUT_S)
+        response = session.post(url, params=params, timeout=_HTTP_TIMEOUT_S)
         _raise_for_status(response)
         return response.json()
     except requests.exceptions.RetryError as exc:

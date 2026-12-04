@@ -85,12 +85,14 @@ class TestStart:
         with _post(_person(email_status="guessed")):
             assert apollo.start(URL).outcome.miss
 
-    def test_only_the_profile_url_is_sent(self, keyed):
-        """No reveal or waterfall flag: each costs credits or forces webhook delivery."""
+    def test_only_the_profile_url_is_sent_in_the_query(self, keyed):
+        """The spec takes it as a query parameter, with no request body. No reveal or
+        waterfall flag: each costs credits or forces webhook delivery."""
         with _post(_person()) as post:
             apollo.start(URL)
 
-        assert post.call_args.kwargs["json"] == {"linkedin_url": URL}
+        assert post.call_args.kwargs["params"] == {"linkedin_url": URL}
+        assert "json" not in post.call_args.kwargs
 
     def test_the_key_rides_the_header(self, keyed):
         with patch.object(requests.Session, "post", autospec=True,
