@@ -9,7 +9,7 @@ name = "openoutfind"
 # commits since `v0.1.0` (`.github/workflows/deploy.yml`, job `publish-pypi`), because
 # every green push to `main` releases and PyPI version numbers are single-use. A local
 # install reports this literal — `core/version.py` is what identifies a build precisely.
-version = "0.1.0"
+version = "1.0.0"
 description = "Open-source AI lead finder: describe your product, get qualified leads with the reason each one fits."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -60,9 +60,9 @@ dependencies = [
     "huggingface_hub>=0.23,<1",
     # Unicode word splitting (UAX #29) for the search analyzers; its wheels bundle ICU.
     "icu4py>=1.2.0,<2",
-    # 0.1.8: the GP centres its labels (normalize_y), so it ranks on every verdict at few
-    # fits instead of fitting a flat score; 0.1.7 sorted embed_texts by length.
-    "openoutlearn>=0.1.9,<1",
+    # The GP centres its labels (normalize_y), so it ranks on every verdict at few fits
+    # instead of fitting a flat score, and embed_texts sorts by length.
+    "openoutlearn>=1.0.10,<2",
     # The walk's belief (`core/pipeline/belief.py`) is one posterior sampled by NUTS;
     # nutpie compiles the PyMC model with numba, so no C++ compiler is needed.
     "pymc>=6.4.0,<7",
