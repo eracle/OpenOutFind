@@ -271,6 +271,29 @@ class TestStoppingShort:
         assert not result.reached and result.produced == 1
         assert "interrupted" in result.detail
 
+    def test_the_callers_stop_ends_the_run_with_its_rows(self, site_config):
+        """A host's own budget: asked before every action, and a yes hands back what
+        was produced, as an interrupt does."""
+        asked = []
+
+        def stop_after_two():
+            asked.append(1)
+            return len(asked) > 2
+
+        with _finds(site_config) as action:
+            result = run_job(site_config, Goal(10), should_stop=stop_after_two)
+
+        assert not result.reached and result.produced == 2
+        assert result.stopped_because == ErrorType.GOAL_UNREACHED
+        assert "stopped by the caller" in result.detail
+        assert action.call_count == 2
+
+    def test_a_caller_that_never_stops_changes_nothing(self, site_config):
+        with _finds(site_config):
+            result = run_job(site_config, Goal(2), should_stop=lambda: False)
+
+        assert result.reached and result.produced == 2
+
 
 # ── watching leads land ───────────────────────────────────────────
 

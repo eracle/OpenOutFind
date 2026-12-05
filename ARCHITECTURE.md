@@ -162,6 +162,19 @@ Docker's `start` script `exec`s `outfind find "$@"` — one job, then the contai
 - `init` — **the phase that already happened, given a name.** Migrate, bootstrap the CRM, onboard, write the config, validate the operator — then stop and print what it made. It cannot spend, so it is the one verb always safe to run.
 - `status` — **what is in the database, without running a job.** Human summary by default, `--json` for a program. See *Status* below.
 
+### The library (`openoutfind/__init__.py`)
+
+The same work for a host that runs it in its own process — a pipeline calling it per
+campaign — with no argv, stdout contract or exit code: `setup(db=)` starts Django on the
+package's settings (unless `DJANGO_SETTINGS_MODULE` names a host's) on that store and
+migrates it; `exclude(urls)` is `--exclude`, replacing the list; `find(count, brief=,
+should_stop=)` is `find N --brief` and returns the job's `JobResult`; `leads()` is the
+records `find --json` prints. **`should_stop` is the host's own deadline**, asked by
+`run_job` before every action — a `True` ends the run as `Ctrl-C` does, `goal_unreached`
+with the rows standing — so a host enforces a verdict budget or a clock without signalling
+its own process. **One store per process**: Django reads its settings once, so the first
+`setup` fixes the store. The configuration is the environment, as for the CLI.
+
 ## The Output Contract (`core/management/base.py`, `core/errors.py`)
 
 What a program depends on, and the reason both exist as one place rather than a habit.

@@ -79,12 +79,18 @@ class JobResult:
         return self.stopped_because is None
 
 
-def run_job(site_config, goal: Goal, on_new_lead=None, buy_addresses: bool = False) -> JobResult:
+def run_job(site_config, goal: Goal, on_new_lead=None, buy_addresses: bool = False,
+            should_stop=None) -> JobResult:
     """Work the cycle until *goal* is met or nothing can advance.
 
     Never raises on a provider refusal — it stops and reports which one. ``on_new_lead``
     is called with each lead as it enters the goal, which is how ``--open`` puts a profile
     in front of the operator while the job runs rather than in a burst at the end.
+
+    ``should_stop`` is the embedding caller's own deadline, as ``Ctrl-C`` is the
+    operator's: asked before every action, and a ``True`` ends the run as an interrupt
+    does, the rows produced standing. A host enforcing a verdict budget or a wall clock
+    of its own asks it, rather than signalling its own process.
 
     **The unit caps the goal; ``buy_addresses`` is what permits the spend**, and it is
     off unless asked for. A goal counted in ``emails`` still needs it — the unit says
@@ -97,13 +103,13 @@ def run_job(site_config, goal: Goal, on_new_lead=None, buy_addresses: bool = Fal
     the first-run number stays measured rather than measured once.
     """
     started = time.monotonic()
-    result = _work_to_goal(site_config, goal, on_new_lead, buy_addresses, started)
+    result = _work_to_goal(site_config, goal, on_new_lead, buy_addresses, started, should_stop)
     result.elapsed = time.monotonic() - started
     return result
 
 
 def _work_to_goal(site_config, goal: Goal, on_new_lead, buy_addresses: bool,
-                  started: float) -> JobResult:
+                  started: float, should_stop=None) -> JobResult:
     """The loop itself. Every exit is a ``JobResult``; none of them raises."""
     from openoutfind.core.cycle import HALTING_ERRORS, run_one_action
     from openoutfind.core.pipeline.qualify import QualifyPending
@@ -113,6 +119,10 @@ def _work_to_goal(site_config, goal: Goal, on_new_lead, buy_addresses: bool,
     result = JobResult(goal=goal)
 
     while result.produced < goal.count:
+        if should_stop is not None and should_stop():
+            result.stopped_because = ErrorType.GOAL_UNREACHED
+            result.detail = f"stopped by the caller — {result.produced} of {goal}"
+            return result
         try:
             acted = run_one_action(
                 site_config, buy_addresses=buy_addresses,
