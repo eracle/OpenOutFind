@@ -1,8 +1,8 @@
 """What build of OpenOutFind is this instance running.
 
 **This is the build, not the package version.** The two answer different questions
-and neither replaces the other: PyPI carries a released number (`0.1.<commits since
-v0.1.0>`, derived at publish time), while a server deploys by ``git clone`` off
+and neither replaces the other: PyPI carries a released number (`<base>.<commits since
+v<base>.0>`, derived at publish time), while a server deploys by ``git clone`` off
 ``main`` and has no released number at all. The deployable unit there is the commit,
 so the commit *is* the version. This module names it two ways:
 

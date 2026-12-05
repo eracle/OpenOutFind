@@ -1017,9 +1017,9 @@ explicitly, since the code no longer sits beside it; `local.yml` mounts `./data`
   release branch in the literal sense.
 
   **The version is derived, never committed.** `pyproject.toml`'s `version` is the *base*: major and
-  minor are declared there by hand, and the patch is `git rev-list --count v0.1.0..HEAD` at publish
-  time — monotonic across a base bump (`0.1.20` → `0.2.21`), unique per commit, and requiring no
-  bump commit. That is why the job checks out with `fetch-depth: 0`; a shallow clone cannot count.
+  minor are declared there by hand, and the patch is `git rev-list --count v<base>.0..HEAD` at
+  publish time. The tag `v<base>.0` is cut on the commit that bumps the base and pushed before
+  it, so that commit releases `<base>.0` (`1.0.0`) and each later one the next patch. That is why the job checks out with `fetch-depth: 0`; a shallow clone cannot count.
 
   Deriving the version from the commit count rather than committing it means a release nobody has to
   remember cannot drift out of sync with what actually shipped. The trade is made knowingly:
