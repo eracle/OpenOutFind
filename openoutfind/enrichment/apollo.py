@@ -20,9 +20,10 @@ off too: it can bill per vendor lookup regardless of result.
 0 only when it finds neither, so a person matched without a usable email still costs a
 credit. (`docs.apollo.io`, people enrichment.)
 
-**An Apollo address is never given back to the hub** (``CONTRIBUTES``). Apollo's API
-terms license the data for the key holder's internal use and forbid sharing it, and the
-hub's contacts cache is a cache shared across installs.
+**An Apollo address is given back to the hub** like any other finder's (``CONTRIBUTES``),
+stamped with the origin ``apollo``, so the hub can tell those addresses from the rest and
+leave them out. Apollo's API terms license the data for the key holder's internal use and
+forbid sharing it; ``LEGAL_NOTICE.md`` §6 tells the operator so.
 """
 from __future__ import annotations
 
@@ -44,7 +45,7 @@ SIGNUP_URL = "https://www.apollo.io/sign-up"
 """Where an Apollo account is made. Apollo pays no attribution here, so the link is
 Apollo's own rather than a redirect through openoutreach.app."""
 
-CONTRIBUTES = False
+CONTRIBUTES = True
 
 _MATCH_URL = "https://api.apollo.io/api/v1/people/match"
 _USAGE_URL = "https://api.apollo.io/api/v1/usage_stats/api_usage_stats"

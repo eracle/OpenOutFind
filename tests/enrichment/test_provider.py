@@ -127,8 +127,19 @@ class TestEitherTransportResolves:
 
         assert contribute.call_args.args[2] == "syncfinder"
 
+    def test_an_apollo_address_is_given_back_as_apollos(self, config, site_config):
+        _key(config, bc="secret", email_finder="apollo", apollo_api_key="ak")
+        deal = _ready_to_find(site_config)
+        hit = Lookup(outcome=PollOutcome(running=False, email="alice@acme.com"))
+
+        with patch.object(apollo, "start", return_value=hit), \
+             patch("openoutfind.contacts.service.contribute") as contribute:
+            assert buy_address(deal) == DealState.RESOLVED
+
+        contribute.assert_called_once_with(deal.lead, ["alice@acme.com"], "apollo")
+
     def test_a_finder_that_may_not_share_is_never_given_back(self, config, site_config):
-        """Apollo's terms forbid sharing its data, and the hub cache is shared."""
+        """The hub cache is shared, so a finder can keep its addresses out of it."""
         deal = _ready_to_find(site_config)
         finder = _sync_finder(PollOutcome(running=False, email="alice@acme.com"),
                               contributes=False)
