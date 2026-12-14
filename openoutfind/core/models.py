@@ -243,3 +243,21 @@ class KeywordGuess(models.Model):
 
     def __str__(self):
         return f"{self.keyword}: ~{self.people:,.0f} people, ~{self.fits:,.0f} fit"
+
+
+class SavedBelief(models.Model):
+    """The walk's last posterior, one row, so a new process reads it instead of sampling it
+    again. ``pages_key`` and ``evidence_key`` say what it was fitted on, ``draws`` is the
+    ``.npz`` of its arrays, some MB. ``core/pipeline/belief_store.py`` owns it; it holds
+    nothing the store's pages and verdicts do not give back, so it can be deleted.
+    """
+
+    pages_key = models.CharField(max_length=64)
+    evidence_key = models.CharField(max_length=64)
+    keywords = models.TextField()
+    searches = models.TextField()
+    draws = models.BinaryField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"belief saved {self.updated_at:%Y-%m-%d %H:%M}"

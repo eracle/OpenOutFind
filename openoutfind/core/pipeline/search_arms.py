@@ -112,14 +112,16 @@ class Arm:
 
 
 class Frontier:
-    """Everything the next search is chosen from, read from the store once."""
+    """Everything the next search is chosen from, read from the store once. With
+    ``since_last_page`` the belief may be some verdicts old (``belief.fitted``)."""
 
-    def __init__(self, qualifier):
+    def __init__(self, qualifier, since_last_page: bool = False):
         from openoutfind.core import meter
         from openoutfind.core.ml import calibration
         from openoutfind.core.models import Page, PageLead, Search
         from openoutfind.core.pipeline.walk import FIRST_POLL_SECONDS
 
+        self.since_last_page = since_last_page
         self.people = People.load(*lead_fit_rates(qualifier, fit_rate_map()))
         self.judged = judged_leads()
         self.fits = judged_fits()
@@ -146,7 +148,7 @@ class Frontier:
     def beliefs(self) -> belief.Beliefs:
         """The belief, fitted on first read: after ``guess_keywords`` where a round asks."""
         return belief.Beliefs(self.people, self.fired, self.judged, self.people.base_rate(),
-                              keyword_guess.load())
+                              keyword_guess.load(), self.since_last_page)
 
     def guess_keywords(self, site_config) -> None:
         """Have the market and every keyword the walk could compose or has fired guessed,
@@ -374,8 +376,13 @@ def next_round(qualifier, round_number: int, site_config) -> list[Arm]:
 
 def best_expected(qualifier) -> Arm | None:
     """The arm worth the most at the mean belief, what ``judge_or_search`` weighs against
-    the pool — ``None`` when no arm brings anybody new."""
-    arms = bringing_somebody_new(Frontier(qualifier).arms())
+    the pool — ``None`` when no arm brings anybody new.
+
+    Priced on the belief as of the first verdict weighed after the last page: sampling it
+    again at every verdict was most of a verdict's time on a large store, and in replays of
+    up to 80 verdicts without a page it changed no decision. The round itself samples it
+    afresh (``next_round``)."""
+    arms = bringing_somebody_new(Frontier(qualifier, since_last_page=True).arms())
     if not arms:
         return None
     return max(in_one_order(arms), key=lambda arm: arm.expected_fits / arm.cost)

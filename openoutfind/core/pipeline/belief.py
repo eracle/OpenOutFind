@@ -39,8 +39,11 @@ compiled by nutpie):
   from the draw's own ``MVNormal(0, Σ)``.
 
 Sampling has no mode to reach: the Newton fit this replaced could fall into a 2-cycle and
-stop at a huge ``α``, every arm reading ``θ`` = 1. **The posterior is refitted only
-when a page or a verdict lands** (``fitted``), about 3.5 s a refit.
+stop at a huge ``α``, every arm reading ``θ`` = 1. **The posterior a round picks its
+search on is refitted when a page or a verdict has landed** (``fitted``): a few seconds on
+a small store, about 50 s on one of several hundred searches.``judge_or_search`` only asks what a search is
+worth, and reads the last one until a page lands (``since_last_page``). The last posterior
+is kept in the store (``belief_store``).
 """
 from __future__ import annotations
 
@@ -417,27 +420,62 @@ def prior_draws(inputs: Inputs) -> Posterior:
         own=np.zeros((count, 0)), guesses=inputs.guesses)
 
 
-# The posterior, under the key of the pages and verdicts it was fitted on.
-FITTED: tuple[str, Posterior] | None = None
+# ── what a posterior was fitted on ──
+# Raised when the model above changes, so a belief an older version saved is not read.
+MODEL_VERSION = 1
 
 
-def evidence_key(fired, judged: set[int], guesses: Guesses) -> str:
+@dataclass(frozen=True)
+class BeliefKeys:
+    """What a posterior was fitted on: ``pages``, the fired pages and the guesses;
+    ``evidence``, those and the judged people."""
+
+    pages: str
+    evidence: str
+
+
+# The last posterior, under its keys.
+FITTED: tuple[BeliefKeys, Posterior] | None = None
+
+
+def belief_keys(fired, judged: set[int], guesses: Guesses) -> BeliefKeys:
     """What a refit waits on: the fired pages, the judged people and the guesses. Not the
     evidence itself — an unjudged person's share of it moves with every GP refit, and a
-    verdict, which already changes this key, is what refits the GP."""
-    pages = sorted((f.search.key, f.latest.pk, f.latest.number, f.found) for f in fired)
-    return hashlib.sha256(repr((pages, sorted(judged), guesses.digest)).encode()).hexdigest()
+    verdict, which already changes ``evidence``, is what refits the GP."""
+    pages = (MODEL_VERSION, guesses.digest,
+             sorted((f.search.key, f.latest.pk, f.latest.number, f.found) for f in fired))
+
+    def digest(value) -> str:
+        return hashlib.sha256(repr(value).encode()).hexdigest()
+
+    return BeliefKeys(digest(pages), digest((pages, sorted(judged))))
 
 
-def fitted(fired, people, judged: set[int], store_rate: float, guesses: Guesses) -> Posterior:
+def fitted(fired, people, judged: set[int], store_rate: float, guesses: Guesses,
+           since_last_page: bool = False) -> Posterior:
     """The posterior, refitted only when a page, a verdict or a guess has landed since the
-    last fit."""
+    last fit — or, with ``since_last_page``, only a page or a guess: a posterior some
+    verdicts old is read as it is. Kept for the process and in the store
+    (``belief_store``), so a new process starts from the last one's."""
     global FITTED
-    key = evidence_key(fired, judged, guesses)
-    if FITTED is not None and FITTED[0] == key:
+    from openoutfind.core.pipeline import belief_store
+
+    keys = belief_keys(fired, judged, guesses)
+
+    def stands(kept) -> bool:
+        return kept is not None and (kept[0].pages == keys.pages if since_last_page
+                                     else kept[0].evidence == keys.evidence)
+
+    if stands(FITTED):
         return FITTED[1]
+    saved = belief_store.load(guesses) if fired else None
+    if stands(saved):
+        FITTED = saved
+        return saved[1]
     posterior = sample_posterior(model_inputs(fired, people, judged, store_rate, guesses))
-    FITTED = (key, posterior)
+    FITTED = (keys, posterior)
+    if fired:
+        belief_store.save(keys, posterior)
     log_refit(posterior)
     return posterior
 
@@ -521,11 +559,12 @@ class Beliefs:
     """What the store says about every keyword: the posterior, and every read of it."""
 
     def __init__(self, people, fired, judged: set[int], store_rate: float,
-                 guesses: Guesses = Guesses()):
+                 guesses: Guesses = Guesses(), since_last_page: bool = False):
         self.people = people
         self.store_rate = clip_rate(store_rate)
         self.search_keywords = {f.search.key: f.keywords for f in fired}
-        self.posterior = fitted(list(fired), people, judged, self.store_rate, guesses)
+        self.posterior = fitted(list(fired), people, judged, self.store_rate, guesses,
+                                since_last_page)
         self.mean_pairs = Pairs(self.posterior)
 
     # ── at the mean ──

@@ -61,8 +61,9 @@ dependencies = [
     # Unicode word splitting (UAX #29) for the search analyzers; its wheels bundle ICU.
     "icu4py>=1.2.0,<2",
     # The GP centres its labels (normalize_y), so it ranks on every verdict at few fits
-    # instead of fitting a flat score, and embed_texts sorts by length.
-    "openoutlearn>=1.0.0,<2",
+    # instead of fitting a flat score, embed_texts sorts by length, and 1.0.1 scores and
+    # embeds in small batches: 800 MB less at the peak on a large store.
+    "openoutlearn>=1.0.1,<2",
     # The walk's belief (`core/pipeline/belief.py`) is one posterior sampled by NUTS;
     # nutpie compiles the PyMC model with numba, so no C++ compiler is needed.
     "pymc>=6.4.0,<7",

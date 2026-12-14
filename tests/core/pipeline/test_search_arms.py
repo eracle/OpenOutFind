@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 
 from openoutfind.core.config import SiteConfig
-from openoutfind.core.models import PAGE_SIZE, KeywordGuess, MarketGuess, Search
-from openoutfind.core.pipeline import belief, search_arms
+from openoutfind.core.models import PAGE_SIZE, KeywordGuess, MarketGuess, SavedBelief, Search
+from openoutfind.core.pipeline import belief, belief_store, search_arms
 from openoutfind.core.pipeline.search_arms import Arm, Frontier
 from openoutfind.core.pipeline.terms import Terms, split_place
 from tests.store_builders import US, fire, make_company, make_lead
@@ -331,6 +331,48 @@ class TestTheNextSearch:
             guess_for("title|purchasing", people=1000, fits=300)
             Frontier(None).beliefs
             assert fit.call_count == 4
+
+    def test_judge_or_search_reads_the_last_belief_until_a_page_lands(self):
+        """A verdict alone does not sample it again there, and the next round still does."""
+        people = [make_lead(company=make_company(f"c{i}")) for i in range(3)]
+        fire(Terms.written(title="purchasing", tag="coffee"), people, found=5000)
+
+        with patch.object(belief, "sample_posterior", wraps=belief.sample_posterior) as fit:
+            search_arms.best_expected(None)
+            make_lead(verdict=1)
+            search_arms.best_expected(None)
+            assert fit.call_count == 1
+            Frontier(None).beliefs
+            assert fit.call_count == 2
+            fire(Terms.written(title="purchasing", tag="coffee"), [make_lead()], found=5000,
+                 number=2)
+            search_arms.best_expected(None)
+            assert fit.call_count == 3
+
+    def test_a_new_process_reads_the_saved_belief_bit_for_bit(self):
+        fire(Terms.written(title="purchasing", tag="green coffee"), [make_lead()], found=5000)
+        sampled = Frontier(None).beliefs.posterior
+        belief.FITTED = None  # what a new process starts with
+
+        with patch.object(belief, "sample_posterior") as fit:
+            read = Frontier(None).beliefs.posterior
+
+        fit.assert_not_called()
+        assert (read.keywords, read.searches) == (sampled.keywords, sampled.searches)
+        for name in belief_store.ARRAYS:
+            np.testing.assert_array_equal(getattr(read, name), getattr(sampled, name))
+
+    def test_a_saved_belief_is_not_read_once_a_verdict_has_landed(self):
+        fire(Terms.written(title="purchasing", tag="coffee"), [make_lead()], found=5000)
+        Frontier(None).beliefs
+        belief.FITTED = None
+        make_lead(verdict=1)
+
+        with patch.object(belief, "sample_posterior", wraps=belief.sample_posterior) as fit:
+            Frontier(None).beliefs
+
+        assert fit.call_count == 1
+        assert SavedBelief.objects.count() == 1
 
     def test_a_next_page_keeps_the_providers_count_on_any_draw(self):
         people = [make_lead("Purchasing Manager") for _ in range(3)]
