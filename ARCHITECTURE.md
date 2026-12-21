@@ -167,7 +167,9 @@ Docker's `start` script `exec`s `outfind find "$@"` — one job, then the contai
 The same work for a host that runs it in its own process — a pipeline calling it per
 campaign — with no argv, stdout contract or exit code: `setup(db=)` starts Django on the
 package's settings (unless `DJANGO_SETTINGS_MODULE` names a host's) on that store and
-migrates it; `exclude(urls)` is `--exclude`, replacing the list; `find(count, brief=,
+migrates it; `exclude(urls)` is `--exclude`, replacing the list; `take_marks(marks)` is
+`--labels` with the rows already read, called with the same marks before every `find` on
+the store and returning `LoadedLabels`; `find(count, brief=,
 should_stop=)` is `find N --brief` and returns the job's `JobResult`; `leads()` is the
 records `find --json` prints. **`should_stop` is the host's own deadline**, asked by
 `run_job` before every action — a `True` ends the run as `Ctrl-C` does, `goal_unreached`

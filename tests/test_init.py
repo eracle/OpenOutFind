@@ -49,6 +49,34 @@ def test_find_refuses_a_configuration_that_cannot_run():
         openoutfind.find(1)
 
 
+def _mark(handle, value="good"):
+    return {"linkedin_url": f"https://www.linkedin.com/in/{handle}/", "value": value,
+            "profile_text": f"{handle} head of roasting"}
+
+
+@pytest.mark.django_db
+def test_marks_start_the_store_once_and_are_never_exported():
+    marks = [_mark("ada"), _mark("bob", "not_fit")]
+
+    first = openoutfind.take_marks(marks)
+    exportable_deal()  # a verdict of the store's own, as a run cut short leaves
+    again = openoutfind.take_marks(marks)
+
+    assert (first.fits, first.no_fits) == (1, 1)
+    assert (again.fits, again.no_fits, again.already_in) == (0, 0, 2)
+    assert len(openoutfind.leads()) == 1
+
+
+@pytest.mark.django_db
+def test_a_new_mark_on_a_store_with_verdicts_is_refused():
+    exportable_deal()
+
+    with pytest.raises(OpenOutFindError) as refused:
+        openoutfind.take_marks([_mark("ada")])
+
+    assert refused.value.error_type == ErrorType.BAD_CONFIG
+
+
 @pytest.mark.django_db
 def test_leads_are_the_accepted_records_less_the_excluded():
     kept = exportable_deal()

@@ -9,6 +9,7 @@ no exit code::
 
     openoutfind.setup(db="/data/campaign-7/store.sqlite3")
     openoutfind.exclude(already_shown)
+    openoutfind.take_marks(what_the_customer_marked)
     result = openoutfind.find(10, brief=rules, should_stop=over_budget)
     rows = openoutfind.leads()
 
@@ -52,6 +53,21 @@ def exclude(profile_urls: Iterable[str]) -> None:
     from openoutfind.core import exclude as excluded
 
     excluded.enable(frozenset(excluded.normalize_linkedin_url(url) for url in profile_urls))
+
+
+def take_marks(marks: list[dict]):
+    """Take a customer's own marks in as verdicts, as ``--labels`` does: what became of
+    them, as ``LoadedLabels``.
+
+    *marks* are the rows of a labels file, already read. Call it before the store's first
+    ``find``, and with the same marks before every later one: a mark already in the store
+    is skipped, and a new one on a store with verdicts of its own raises
+    ``OpenOutFindError`` (``bad_config``). A marked lead is never judged again nor
+    exported.
+    """
+    from openoutfind.core.pipeline.labels import load
+
+    return load(marks)
 
 
 def find(count: int, *, brief: str | None = None,
