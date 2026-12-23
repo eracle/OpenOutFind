@@ -50,7 +50,7 @@ matters — one unit per call, and a goal that says how many calls. Row 3 is the
 paid step, and even there the payment is the last resort: an address in hand and the
 hub cache are tried first and cost nothing, so the key and the credit are checked on
 the paid leg alone rather than at the row. What caps the spend is the number the
-operator typed, since one credit is one verified address.
+operator typed: a run stops at that many verified addresses.
 
 **Two rows are gone with the sending leg** — answering a reply and sending a first
 email — along with the mail pass and the daily warmth re-measure that fed them. They

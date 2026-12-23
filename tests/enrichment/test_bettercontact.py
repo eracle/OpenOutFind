@@ -153,6 +153,21 @@ class TestPollOnce:
             outcome = bettercontact.poll_once("req1")
         assert outcome.miss and not outcome.hit
 
+    @pytest.mark.parametrize("allowed, status, email", [
+        ("", "catch_all_safe", ""),
+        ("off", "catch_all_safe", ""),
+        ("1", "catch_all_safe", "alice@acme.com"),
+        ("1", "catch_all_not_safe", ""),
+        ("", "deliverable", "alice@acme.com"),
+    ])
+    def test_a_catch_all_address_counts_only_when_the_run_allows_it(
+            self, db, configure, allowed, status, email):
+        configure(bettercontact_api_key="secret", allow_catch_all=allowed)
+        with _patch_session(get=MagicMock(return_value=_terminal("alice@acme.com", status))):
+            outcome = bettercontact.poll_once("req1")
+
+        assert (outcome.email, outcome.status) == (email, status)
+
     @pytest.mark.parametrize("email, status", [
         ("alice@acme.com", "catch_all_safe"),
         ("alice@acme.com", "undeliverable"),

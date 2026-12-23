@@ -16,6 +16,7 @@ from unittest.mock import patch
 import pytest
 from django.core.management import call_command
 
+from openoutfind.core.config import SiteConfig
 from openoutfind.core.errors import ErrorType, OpenOutFindError
 from openoutfind.core.management.commands.find import Command
 from openoutfind.enrichment import bettercontact
@@ -389,6 +390,15 @@ class TestTheCommandContract:
                 call_command("find", "1", stdout=io.StringIO())
 
         assert action.call_args.kwargs["buy_addresses"] is False
+
+    @pytest.mark.parametrize("flags, accepted", [((), False), (("--allow-catch-all",), True)])
+    def test_catch_all_addresses_count_only_when_asked_for(
+            self, site_config, booted, monkeypatch, flags, accepted):
+        monkeypatch.setenv("OPENOUTFIND_ALLOW_CATCH_ALL", "")
+
+        _run("0", *flags)
+
+        assert SiteConfig.load().accepts_catch_all is accepted
 
     def test_emails_flag_reaches_the_cycle(self, site_config, booted):
         """The flag is only worth having if it arrives where the spending happens."""

@@ -23,6 +23,7 @@ implements:
                     value OPENOUTFIND_EMAIL_FINDER names it by
     SIGNUP_URL      str, the one path to an account
     CONTRIBUTES     bool — may a hit be given back to the hub's shared cache
+    VERIFIED_STATUSES  frozenset — its statuses that confirm the inbox exists, lowercase
     is_configured() bool — is there a key
     credit_balance() int — raises ProviderUnavailable if it cannot be read
     start(url)      Lookup — resolved outright, or a handle
@@ -33,7 +34,7 @@ on a miss as on a hit.
 
 ``INTERFACE`` lists them, and a test holds every shipped module to it.
 
-**Adding a provider (including in a fork).** Write the module against the seven names
+**Adding a provider (including in a fork).** Write the module against the eight names
 above, add it to ``_providers()`` below and give it a key in ``core/config.py`` — that
 is the whole integration; nothing else in the codebase names a vendor.
 
@@ -113,8 +114,8 @@ class Lookup:
         return self.outcome is None
 
 
-INTERFACE = ("NAME", "SIGNUP_URL", "CONTRIBUTES", "is_configured", "credit_balance",
-             "start", "poll_once")
+INTERFACE = ("NAME", "SIGNUP_URL", "CONTRIBUTES", "VERIFIED_STATUSES", "is_configured",
+             "credit_balance", "start", "poll_once")
 
 DEFAULT_FINDER = "bettercontact"
 

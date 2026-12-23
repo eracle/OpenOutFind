@@ -95,7 +95,11 @@ _RETRY = Retry(
     respect_retry_after_header=True,
     raise_on_status=True,
 )
-_USABLE_STATUSES = frozenset({"valid", "deliverable", "catch_all_safe"})
+# The statuses whose inbox was confirmed to exist.
+VERIFIED_STATUSES = frozenset({"valid", "deliverable"})
+# The company's server accepts any name, so nothing proves the inbox exists. A miss unless the
+# run allows it, and BetterContact bills it either way.
+_CATCH_ALL_STATUSES = frozenset({"catch_all_safe"})
 
 # Cloudflare 403s a non-browser User-Agent (error 1010), so spoof a browser.
 _BROWSER_UA = (
@@ -409,10 +413,19 @@ def _poll(session: requests.Session, url: str, request_id: str, first_wait: floa
         time.sleep(interval)
 
 
+def _usable_statuses() -> frozenset[str]:
+    """The statuses this run counts as a hit."""
+    from openoutfind.core.config import SiteConfig
+
+    if SiteConfig.load().accepts_catch_all:
+        return VERIFIED_STATUSES | _CATCH_ALL_STATUSES
+    return VERIFIED_STATUSES
+
+
 def _row_to_result(row: dict) -> BetterContactResult | None:
     email = row.get("contact_email_address")
     status = row.get("contact_email_address_status")
-    if email and status in _USABLE_STATUSES:
+    if email and status in _usable_statuses():
         return BetterContactResult(
             email=email,
             status=status,

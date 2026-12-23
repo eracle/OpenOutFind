@@ -153,6 +153,8 @@ That's it. **No mailbox**, no social-network account, no spreadsheets, no lead d
 
 The BetterContact link above is an **affiliate link** — signing up through it supports the project, at no markup to you.
 
+**Only a verified address counts.** Some companies' servers accept mail for any name ("catch-all"), so nothing proves the inbox exists: such an address is left out, and BetterContact may still charge its credit. Take them too with `find 10 emails --allow-catch-all`, or `OPENOUTFIND_ALLOW_CATCH_ALL=1` for every run. An address that comes free from the shared contacts store carries no status, so nothing says how it was checked.
+
 **Apollo can buy the addresses instead.** Set `OPENOUTFIND_EMAIL_FINDER=apollo` and `OPENOUTFIND_APOLLO_API_KEY`, and the paid lookup runs on Apollo's `people/match` (one credit a person matched, none when it finds nobody). Search stays on Lead Finder either way, so the BetterContact key is still required. **An address Apollo resolves is given back to the shared contacts store**, like BetterContact's, unless your country is in the EEA, the UK or Switzerland. Apollo's API terms forbid sharing its data, so check your agreement with Apollo before choosing it ([legal notice](LEGAL_NOTICE.md), §6).
 
 ---
@@ -292,7 +294,7 @@ enrichment on top, never a precondition — so the file can carry rows with a bl
 | 3 | **buy an address** | Free hub-cache hit resolves immediately; otherwise fires a paid provider job and parks the deal at `FINDING_EMAIL`. |
 | 4 | **top up** | Discovers and qualifies more leads. |
 
-Only step 3 costs money, and its only gate is whether you configured a provider. **Steps 2 and 4 are ungated on purpose**: searching the index is free and qualifying costs one call against your own LLM key, so there is nothing to ration — and what bounds the paid step is the number you typed, since one credit is one verified address.
+Only step 3 costs money, and its only gate is whether you configured a provider. **Steps 2 and 4 are ungated on purpose**: searching the index is free and qualifying costs one call against your own LLM key, so there is nothing to ration — and what bounds the paid step is the number you typed: it stops at that many verified addresses, about one credit each, plus one for each catch-all address left out.
 
 The run ends when the goal is met, or when **nothing can advance right now** — every lead is waiting on a lookup that is not due yet, or the search has drained. There is no timeout to configure, because each thing being waited on carries its own.
 

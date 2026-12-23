@@ -102,8 +102,9 @@ money. The default is `buy_addresses=False` in `run_job` and `run_one_action` to
 CLI, so no caller can spend by omission.
 
 **The unit is a noun, not a flag**, and that is a budget decision: the provider bills one credit per
-verified hit, so `find 10 emails` is capped at ten credits by construction — the number typed is the
-budget, in the same unit as the invoice. A `--with-email` modifier would have hidden the money, and
+verified hit, so `find 10 emails` stops at ten verified addresses, about ten credits. BetterContact
+also bills a catch-all address, which is a miss (nothing proves the inbox exists) unless
+`--allow-catch-all` or `OPENOUTFIND_ALLOW_CATCH_ALL` counts it, so a run can cost a few more. A `--with-email` modifier would have hidden the money, and
 `--max-credits` would be a second ceiling saying the same thing. The noun says what to **count**;
 `--emails` says what may be **paid for**. They meet in exactly one place: a goal counted in addresses
 cannot be met without buying them, so the unit implies the flag.
@@ -341,7 +342,7 @@ in its own `SiteConfig` and exports these names to both children.
 campaign        OPENOUTFIND_PRODUCT_DOCS, OPENOUTFIND_CAMPAIGN_TARGET  (+ MAX_PER_COMPANY, optional)
 llm             OPENOUTFIND_AI_MODEL, OPENOUTFIND_LLM_API_KEY  (+ LLM_API_BASE, required for openai_compatible:*)
 bettercontact   OPENOUTFIND_BETTERCONTACT_API_KEY
-finder          OPENOUTFIND_EMAIL_FINDER (bettercontact | apollo), OPENOUTFIND_APOLLO_API_KEY  (optional)
+finder          OPENOUTFIND_EMAIL_FINDER (bettercontact | apollo), OPENOUTFIND_APOLLO_API_KEY, OPENOUTFIND_ALLOW_CATCH_ALL  (optional)
 account         OPENOUTFIND_OPERATOR_EMAIL, OPENOUTFIND_OPERATOR_COUNTRY  (optional)
 hub             OPENOUTFIND_CONTACTS_API_TOKEN  (optional)
 ```

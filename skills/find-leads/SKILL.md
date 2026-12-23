@@ -70,7 +70,7 @@ misread product description is caught before any work.
 ```bash
 outfind find 10                 # ten more qualified leads — free, and cannot spend
 outfind find 10 --emails        # ...and buy an address for whatever cleared the gate
-outfind find 10 emails          # ten more *carrying* a verified email (≤10 credits)
+outfind find 10 emails          # ten more *carrying* a verified email (about 10 credits)
 outfind find 0                  # no work at all — just print what is already there
 ```
 
@@ -80,9 +80,11 @@ Three things about `N` that are easy to get wrong:
   until it has 40. Runs are fully resumable; re-running continues rather than restarting.
 - **`find 0` does no work and spends nothing.** It is how you re-export, or answer "what do we
   have?" without running a job.
-- **`N` is a budget when the unit is `emails`.** The provider bills one credit per verified hit, so
-  `find 10 emails` is capped at ten credits by construction — the number typed is in the same unit
-  as the invoice.
+- **`N` counts verified addresses when the unit is `emails`.** The provider bills one credit each,
+  and BetterContact also bills an address on a catch-all server, which is left out because nothing
+  proves the inbox exists: `find 10 emails` can cost a few credits more than ten.
+  `--allow-catch-all` (or `OPENOUTFIND_ALLOW_CATCH_ALL=1`) counts those too; pass it only when the
+  user accepts unverified addresses.
 
 ### What costs money
 

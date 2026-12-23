@@ -216,7 +216,7 @@ def _lookup_budget(site_config, goal: Goal, result: JobResult) -> int | None:
     What is capped instead is how many addresses may be **on order at once**: the goal,
     less what has resolved, less what is still in flight. A miss releases its slot and the
     run buys again; a hit spends one for good. So at most ``goal.count`` addresses ever
-    resolve, the spend is still capped at the number typed — one credit per verified hit —
+    resolve, at one credit per verified hit (and one per catch-all miss BetterContact bills),
     and a goal of 1 still submits exactly one lookup at a time rather than one for every
     lead that clears the confidence gate.
 

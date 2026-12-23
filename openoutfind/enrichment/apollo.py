@@ -67,7 +67,7 @@ _RETRY = Retry(
 
 # Apollo grades every address it returns. Only a verified one is worth a send; a
 # "guessed" address is a pattern (first.last@domain) with no delivery evidence behind it.
-_USABLE_STATUSES = frozenset({"verified"})
+VERIFIED_STATUSES = frozenset({"verified"})
 
 # What Apollo puts in ``email`` when the account cannot see the address: a valid-looking
 # placeholder rather than a null. Exported unchecked it would look like a resolved lead.
@@ -126,7 +126,7 @@ def _to_outcome(body: dict) -> PollOutcome:
     email = (person.get("email") or "").strip()
     status = (person.get("email_status") or "").lower()
 
-    if not email or email == _LOCKED_PLACEHOLDER or status not in _USABLE_STATUSES:
+    if not email or email == _LOCKED_PLACEHOLDER or status not in VERIFIED_STATUSES:
         return PollOutcome(running=False, status=status, response=body)
 
     return PollOutcome(

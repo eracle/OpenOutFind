@@ -4,7 +4,8 @@ to try.
     outfind find 1                   # one qualified lead, with its reason — free
     outfind find 10                  # ten more leads, guaranteed to spend nothing
     outfind find 10 --emails         # ...and buy addresses for what is ready
-    outfind find 10 emails           # ten more *carrying* an address (≤10 credits)
+    outfind find 10 emails           # ten more *carrying* a verified address
+    outfind find 10 emails --allow-catch-all   # ...counting addresses nothing verified
     outfind find 0                   # no work; print what the campaign already has
     outfind find 10 --open           # ...and open each new profile in the browser
     outfind find 10 --debug          # ...and show the walk's reasoning as it goes
@@ -22,8 +23,9 @@ had left ready. The docstring even called it free. **A flag you forget should co
 feature, never money**, which is the whole argument for the inversion.
 
 **The unit is a noun, not a flag**, and that is a budget decision rather than a style one:
-the provider bills one credit per verified hit, so ``find 10 emails`` is capped at ten
-credits by construction. The number typed is the budget, in the same unit as the invoice.
+the provider bills one credit per verified hit, so ``find 10 emails`` stops at ten
+verified addresses. BetterContact also bills a catch-all address, which counts only under
+``--allow-catch-all``, so a run can cost a few credits more than the number typed.
 The noun says what to *count*; the flag says what may be *paid for*. They are independent
 in the one direction that matters — counting leads never authorises a purchase.
 
@@ -86,9 +88,11 @@ from __future__ import annotations
 import io
 import json
 import logging
+import os
 import sys
 import webbrowser
 
+from openoutfind.core.config import variable_for
 from openoutfind.core.errors import ErrorType, OpenOutFindError
 from openoutfind.core.logging import format_elapsed
 from openoutfind.core.export import IncrementalWriter, lead_record, lead_records, write_csv, write_json_lines
@@ -117,6 +121,10 @@ class Command(OpenOutFindCommand):
                             help="Also buy an address for any lead that has cleared the "
                                  "confidence gate — one credit per verified hit. Without "
                                  "this the run cannot spend. Implied by the `emails` unit.")
+        parser.add_argument("--allow-catch-all", action="store_true", dest="allow_catch_all",
+                            help="Also count an address on a catch-all server, whose inbox "
+                                 "nothing proves exists. Without this only a verified "
+                                 "address counts.")
         parser.add_argument("--json", action="store_true", dest="as_json",
                             help="Emit the rows as JSON Lines, one record per line, "
                                  "profile text included. The run's own metadata goes to "
@@ -195,6 +203,9 @@ class Command(OpenOutFindCommand):
         if options["agent_qualify"]:
             _enable_agent_qualify(options["verdict"], options["reason"],
                                   options["population"], options["keyword_guesses"])
+        if options["allow_catch_all"]:
+            # The configuration is read from the environment on every lookup.
+            os.environ[variable_for("allow_catch_all")] = "1"
         if options["exclude"]:
             _enable_exclude(options["exclude"])
         brief = _read_brief(options["brief"]) if options["brief"] else None

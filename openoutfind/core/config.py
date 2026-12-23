@@ -83,6 +83,11 @@ class SiteConfig:
     email_finder: str = ""
     apollo_api_key: str = ""
 
+    # Whether an address on a catch-all server counts as found (`accepts_catch_all`): its
+    # server takes mail for any name, so nothing proves the inbox exists. Blank means no,
+    # only a verified address does. `find --allow-catch-all` sets it for one run.
+    allow_catch_all: str = ""
+
     # The operator's own ISO-3166 alpha-2 jurisdiction — not to be confused with
     # `Lead.country_code`, the per-lead target country an ICP search surfaced someone
     # under. Optional: an EEA/UK/CH country turns the contacts-store give-back off
@@ -108,6 +113,11 @@ class SiteConfig:
         """This run's configuration, read from `OPENOUTFIND_*`."""
         return cls(**{field.name: _from_environment(variable_for(field.name))
                       for field in fields(cls)})
+
+    @property
+    def accepts_catch_all(self) -> bool:
+        """Whether this run was told to take catch-all addresses."""
+        return self.allow_catch_all.lower() in {"1", "true", "yes", "on"}
 
 
 def variable_for(field_name: str) -> str:
