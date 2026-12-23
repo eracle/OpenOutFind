@@ -31,7 +31,15 @@ def format_prediction(prob: float, entropy: float, std: float, n_obs: int) -> st
 
 
 class QualificationDecision(BaseModel):
-    """Structured LLM output for lead qualification."""
+    """Structured LLM output for lead qualification.
+
+    ``company_kind`` comes first, and nothing reads it: a model that has to say what the
+    company is before its verdict notices a franchise it otherwise calls independent (15 of
+    18 past misses turned down on Claude Haiku 5.5, 17 of 27 with the prompt alone).
+    """
+    company_kind: str = Field(description="Under 15 words, before deciding: what the company "
+                                          "does, and whether its name is a brand that sells "
+                                          "franchises or runs in many cities")
     qualified: bool = Field(description="True if the person is a fit by the rules, False otherwise")
     reason: str = Field(description="One sentence, under 30 words, the customer reads beside "
                                     "the person's name")
