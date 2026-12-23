@@ -153,6 +153,27 @@ class TestPollOnce:
             outcome = bettercontact.poll_once("req1")
         assert outcome.miss and not outcome.hit
 
+    @pytest.mark.parametrize("email, status", [
+        ("alice@acme.com", "catch_all_safe"),
+        ("alice@acme.com", "undeliverable"),
+        (None, "not_found"),
+    ])
+    def test_hit_or_miss_carries_the_status_and_the_whole_answer(self, keyed, email, status):
+        answer = _terminal(email, status)
+        with _patch_session(get=MagicMock(return_value=answer)):
+            outcome = bettercontact.poll_once("req1")
+
+        assert (outcome.status, outcome.response) == (status, answer.json())
+        assert "response" not in repr(outcome)  # a person's data stays out of the logs
+
+    def test_an_answer_with_no_row_is_a_miss_that_keeps_the_answer(self, keyed):
+        body = {"status": "terminated", "data": []}
+        with _patch_session(get=MagicMock(return_value=_response(body))):
+            outcome = bettercontact.poll_once("req1")
+
+        assert outcome.miss
+        assert (outcome.status, outcome.response) == ("", body)
+
     def test_no_key_is_unavailable(self, unkeyed):
         get = MagicMock()
         with _patch_session(get=get), pytest.raises(BetterContactUnavailable):

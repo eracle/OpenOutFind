@@ -276,15 +276,18 @@ def poll_once(request_id: str) -> PollOutcome:
 
     if body.get("status") != "terminated":
         return PollOutcome(running=True)
-    rows = body.get("data") or []
-    result = _row_to_result(rows[0]) if rows else None
+    row = (body.get("data") or [{}])[0]
+    status = row.get("contact_email_address_status") or ""
+    result = _row_to_result(row)
     if result is None:
-        return PollOutcome(running=False)
+        return PollOutcome(running=False, status=status, response=body)
     return PollOutcome(
         running=False,
         email=result.email,
         first_name=result.first_name,
         last_name=result.last_name,
+        status=status,
+        response=body,
     )
 
 

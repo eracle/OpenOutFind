@@ -85,6 +85,17 @@ class TestStart:
         with _post(_person(email_status="guessed")):
             assert apollo.start(URL).outcome.miss
 
+    @pytest.mark.parametrize("answer, status", [
+        (_person(), "verified"),
+        (_person(email_status="guessed"), "guessed"),
+        ({"person": None}, ""),
+    ])
+    def test_hit_or_miss_carries_the_status_and_the_whole_answer(self, keyed, answer, status):
+        with _post(answer):
+            outcome = apollo.start(URL).outcome
+
+        assert (outcome.status, outcome.response) == (status, answer)
+
     def test_only_the_profile_url_is_sent_in_the_query(self, keyed):
         """The spec takes it as a query parameter, with no request body. No reveal or
         waterfall flag: each costs credits or forces webhook delivery."""

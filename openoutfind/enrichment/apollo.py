@@ -92,7 +92,7 @@ def start(profile_url: str) -> Lookup:
     a lead's record leaves for a third party, the better.
     """
     body = _post(_MATCH_URL, {"linkedin_url": profile_url})
-    return Lookup(outcome=_to_outcome(body.get("person") or {}))
+    return Lookup(outcome=_to_outcome(body))
 
 
 def poll_once(request_id: str) -> PollOutcome:
@@ -116,23 +116,26 @@ def credit_balance() -> int:
 # ── Response reading ───────────────────────────────────────────────
 
 
-def _to_outcome(person: dict) -> PollOutcome:
-    """One matched person → a terminal hit or miss.
+def _to_outcome(body: dict) -> PollOutcome:
+    """One ``people/match`` answer → a terminal hit or miss.
 
     No match, a locked placeholder and an address Apollo will not vouch for are the same
-    answer: this person has no usable address.
+    answer: this person has no usable address. ``status`` and ``response`` tell them apart.
     """
+    person = body.get("person") or {}
     email = (person.get("email") or "").strip()
     status = (person.get("email_status") or "").lower()
 
     if not email or email == _LOCKED_PLACEHOLDER or status not in _USABLE_STATUSES:
-        return PollOutcome(running=False)
+        return PollOutcome(running=False, status=status, response=body)
 
     return PollOutcome(
         running=False,
         email=email,
         first_name=person.get("first_name"),
         last_name=person.get("last_name"),
+        status=status,
+        response=body,
     )
 
 

@@ -28,6 +28,9 @@ implements:
     start(url)      Lookup — resolved outright, or a handle
     poll_once(id)   PollOutcome — async providers only; sync ones never see a call
 
+A terminated ``PollOutcome`` carries the provider's ``status`` and whole ``response``,
+on a miss as on a hit.
+
 ``INTERFACE`` lists them, and a test holds every shipped module to it.
 
 **Adding a provider (including in a fork).** Write the module against the seven names
@@ -46,7 +49,7 @@ vendor's ``NAME`` to "fit in" — that silently merges your spend into theirs.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from openoutfind.core.errors import ErrorType
 
@@ -72,11 +75,18 @@ class PollOutcome:
     A hit carries the name parts the provider resolved alongside the address. The
     provider returns them in the same response that carries the email — same call, same
     credit — which is why nothing in this codebase splits a full name itself.
+
+    A terminated one, hit or miss, also carries ``status``, the provider's own grade of
+    the address in its own words, and ``response``, its whole decoded answer, for a host
+    that keeps what it was told. Neither is compared, and the response is left out of
+    ``repr``: it holds a person's data, which has no place in a log line.
     """
     running: bool
     email: str = ""
     first_name: str | None = None
     last_name: str | None = None
+    status: str = field(default="", compare=False)
+    response: dict | None = field(default=None, compare=False, repr=False)
 
     @property
     def hit(self) -> bool:
