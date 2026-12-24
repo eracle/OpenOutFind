@@ -126,14 +126,12 @@ class TestPrompts:
         assert "**Company tags:**" not in prompt
         assert "- **Profile text:** baker" in prompt
 
-    def test_the_verdict_prompt_says_how_to_judge_a_franchise(self):
-        prompt = self._render("qualify_lead.j2", rules="Not a fit: franchises.")
+    def test_the_verdict_prompt_reads_the_names_in_a_rule_as_examples(self):
+        assert "The names a rule gives are examples" in self._render(
+            "qualify_lead.j2", rules="Not a fit: florists.")
 
-        assert "never call it independent" in prompt
-        assert "*Otherwise a franchise is no reason to reject*" in prompt
-
-    def test_without_rules_the_verdict_prompt_says_nothing_of_franchises(self):
-        assert "ranchise" not in self._render("qualify_lead.j2", rules="")
+    def test_the_verdict_prompt_names_no_kind_of_company_the_rules_did_not(self):
+        assert "ranchise" not in self._render("qualify_lead.j2", rules="Not a fit: florists.")
 
     def test_the_verdict_says_what_the_company_is_before_it_decides(self):
         from openoutfind.core.ml.qualifier import QualificationDecision

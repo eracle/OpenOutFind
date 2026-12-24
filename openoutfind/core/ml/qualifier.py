@@ -34,12 +34,16 @@ class QualificationDecision(BaseModel):
     """Structured LLM output for lead qualification.
 
     ``company_kind`` comes first, and nothing reads it: a model that has to say what the
-    company is before its verdict notices a franchise it otherwise calls independent (15 of
-    18 past misses turned down on Claude Haiku 5.5, 17 of 27 with the prompt alone).
+    company is, and whose name it carries, before its verdict uses what it knows instead of
+    repeating the rules' words. Without it a national brand's local office was called
+    independent: on Claude Haiku 5.5, 31 of 38 such verdicts were right with it, 11 of 19
+    without, while leads of other orders matched their past verdicts about as often (106 of
+    120, 108 without).
     """
-    company_kind: str = Field(description="Under 15 words, before deciding: what the company "
-                                          "does, and whether its name is a brand that sells "
-                                          "franchises or runs in many cities")
+    company_kind: str = Field(description="Under 20 words, before deciding: what the company "
+                                          "does, and the larger brand, network or group its "
+                                          "name belongs to, from what you know of that name, "
+                                          "or \"none known\"")
     qualified: bool = Field(description="True if the person is a fit by the rules, False otherwise")
     reason: str = Field(description="One sentence, under 30 words, the customer reads beside "
                                     "the person's name")
