@@ -8,8 +8,7 @@ a poll: ``submit(query)`` fires one job and returns its ``request_id``, and
 polls (its payload carries the ``request_id`` + deadline). ``is_configured()``
 reports whether an API key is set. A missing key or an unreachable service
 raises ``BetterContactUnavailable`` (never a bare error), so enrichment can't
-take down the daemon. This is the *paid* finder — distinct from the free hub
-lookup (``contacts.resolve``), tried first.
+take down the daemon.
 
 The blocking ``search_and_poll`` transport serves Lead Finder *discovery*
 (``discovery.py``), which waits for its pages — several at once, from the walk's worker
@@ -34,7 +33,7 @@ logger = logging.getLogger(__name__)
 
 NAME = "bettercontact"
 
-# A paid hit is given back to the hub's contacts cache (`lookup._finish`).
+# A paid hit is given back to the hub's contacts store (`lookup._finish`).
 CONTRIBUTES = True
 
 SIGNUP_URL = "https://openoutreach.app/go/email-finder"

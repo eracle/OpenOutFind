@@ -6,7 +6,7 @@ Every lead flows from discovery on a licensed data source, through qualification
 Discover (Lead Finder) → embed → Qualify (LLM) → QUALIFIED ─(GP gate)─▶ READY_TO_FIND_EMAIL
   licensed firmographics                            (Deal)              │ buy_address (submit)
                                                  exportable already     ▼
-                                     free hub hit ─▶ RESOLVED       FINDING_EMAIL ─(check_lookup poll)─▶ hit: RESOLVED
+                                                                    FINDING_EMAIL ─(check_lookup poll)─▶ hit: RESOLVED
                                                                      provider job in flight        miss: NO_EMAIL_FOUND
 
                                      outfind find 10 emails  →  CSV on stdout  →  whatever you send with
@@ -47,7 +47,7 @@ A GP confidence gate promotes `QUALIFIED → READY_TO_FIND_EMAIL` when `P(f>0.5)
 
 **Where:** `enrichment/lookup.py` — `buy_address` (submit) + `check_lookup` (poll)
 
-`buy_address` tries the free cross-operator hub cache first (`contacts.resolve`) — a hit routes straight to `RESOLVED`. Otherwise it fires a paid BetterContact job and parks the deal at `FINDING_EMAIL`, holding the `request_id` on the deal itself; `check_lookup` polls it:
+A lead that already has an address goes straight to `RESOLVED`. For any other, `buy_address` fires a paid BetterContact job and parks the deal at `FINDING_EMAIL`, holding the `request_id` on the deal itself; `check_lookup` polls it:
 
 - **hit** → `RESOLVED` (address stored, and given back to the hub)
 - **miss** (job done, no address) → `NO_EMAIL_FOUND`, **blank outcome** (ML-skipped — an unfindable address is not a fit signal, so the labeler keeps the lead at label=1)
@@ -56,7 +56,7 @@ A GP confidence gate promotes `QUALIFIED → READY_TO_FIND_EMAIL` when `P(f>0.5)
 
 **The only gate on this step is whether a provider is configured.** It used to fire only when there was mailbox send-headroom for the result today; with no sending leg that coupling is gone, and what bounds the spend is the operator's own prepaid balance at the provider.
 
-The provider's response also carries `contact_first_name`/`contact_last_name`, which `_store_identity` writes onto the lead at no extra call or credit. That is why nothing here splits a full name: those parts feed a sequencer's `{{first_name}}` merge tag, where a guess lands in someone's cold email. A lead resolved from the free hub cache never reaches the provider and keeps null name parts — honest, and better than a guess.
+The provider's response also carries `contact_first_name`/`contact_last_name`, which `_store_identity` writes onto the lead at no extra call or credit. That is why nothing here splits a full name: those parts feed a sequencer's `{{first_name}}` merge tag, where a guess lands in someone's cold email. A lead no lookup was bought for keeps null name parts — honest, and better than a guess.
 
 ## 6. Export — the end of the line
 

@@ -155,8 +155,8 @@ def _ensure_operator() -> None:
     else:
         return
 
-    # Identity, not entitlement: the hub token names this install so it can hold a
-    # balance, be metered and be revoked. Minted **regardless of jurisdiction** — the
+    # Identity, not entitlement: the hub token names this install so it can give
+    # back and be revoked. Minted **regardless of jurisdiction** — the
     # EEA/UK/CH rule governs contributing records, which is a different act. Best-effort:
     # a hub that is down leaves the run without one, and the first contribution mints it
     # the old way.

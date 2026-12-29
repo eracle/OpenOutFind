@@ -313,7 +313,7 @@ def _verdict_line(glyph: str, color: str, verdict: str, who: str, reason: str) -
     nothing and keeps one line per verdict.
 
     ``logblock.step_line`` is not the right primitive: its fixed-width label column
-    exists to align short plumbing labels (``bettercontact``, ``hub cache``), and a
+    exists to align short plumbing labels (``bettercontact``, ``known email``), and a
     person's name overflows it on every row. The glyph, the verdict and the name carry
     the colour; the reason stays default-weight, because the eye scans the column first.
     """

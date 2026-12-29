@@ -39,37 +39,21 @@ def _in_flight(site_config, attempt=0, request_id="req1"):
 
 @pytest.mark.django_db
 class TestBuyAddress:
-    # No provider key is configured unless a test patches one in: **the free sources are
-    # not gated on the paid one**, so an operator with no key — or no credits left — still
-    # gets an address already in hand and the hub cache. A missing key used to switch off
-    # the reads that were already free.
+    # No provider key is configured unless a test patches one in: an address already in
+    # hand is not gated on the paid lookup.
 
-    def test_a_known_address_skips_the_hub_and_the_provider(self, site_config):
+    def test_a_known_address_skips_the_provider(self, site_config):
         deal = _ready_to_find(site_config, email="known@corp.com")
 
-        with patch("openoutfind.contacts.service.resolve") as resolve, \
-                patch("openoutfind.enrichment.bettercontact.submit") as submit:
-            assert buy_address(deal) == DealState.RESOLVED
-
-        resolve.assert_not_called()
-        submit.assert_not_called()
-
-    def test_a_hub_hit_skips_the_paid_job(self, site_config):
-        deal = _ready_to_find(site_config)
-
-        with patch("openoutfind.contacts.service.resolve", return_value="hub@corp.com"), \
-                patch("openoutfind.enrichment.bettercontact.submit") as submit:
+        with patch("openoutfind.enrichment.bettercontact.submit") as submit:
             assert buy_address(deal) == DealState.RESOLVED
 
         submit.assert_not_called()
-        deal.lead.refresh_from_db()
-        assert deal.lead.email == "hub@corp.com"
 
-    def test_a_hub_miss_submits_and_parks_on_the_handle(self, site_config):
+    def test_an_unknown_address_submits_and_parks_on_the_handle(self, site_config):
         deal = _ready_to_find(site_config)
 
-        with patch("openoutfind.contacts.service.resolve", return_value=None), \
-                patch("openoutfind.enrichment.bettercontact.is_configured", return_value=True), \
+        with patch("openoutfind.enrichment.bettercontact.is_configured", return_value=True), \
                 patch("openoutfind.enrichment.bettercontact.submit", return_value="req-42"):
             assert buy_address(deal) == DealState.FINDING_EMAIL
 
@@ -85,8 +69,7 @@ class TestBuyAddress:
         case it exists for."""
         deal = _ready_to_find(site_config)
 
-        with patch("openoutfind.contacts.service.resolve", return_value=None), \
-                patch("openoutfind.enrichment.bettercontact.is_configured", return_value=False), \
+        with patch("openoutfind.enrichment.bettercontact.is_configured", return_value=False), \
                 patch("openoutfind.enrichment.bettercontact.submit") as submit:
             assert buy_address(deal) is None
 
@@ -100,8 +83,7 @@ class TestBuyAddress:
         retry policies."""
         deal = _ready_to_find(site_config)
 
-        with patch("openoutfind.contacts.service.resolve", return_value=None), \
-                patch("openoutfind.enrichment.bettercontact.is_configured", return_value=True), \
+        with patch("openoutfind.enrichment.bettercontact.is_configured", return_value=True), \
                 patch("openoutfind.enrichment.bettercontact.submit",
                       side_effect=BetterContactUnavailable("503")):
             assert buy_address(deal) is None
@@ -163,17 +145,6 @@ class TestCheckLookup:
 
         deal.lead.refresh_from_db()
         assert deal.lead.job_title == "Founder"
-
-    def test_a_hub_cache_hit_leaves_the_name_parts_null(self, site_config):
-        """The free hub resolves an address only — no identity, and none invented."""
-        deal = _ready_to_find(site_config)
-
-        with patch("openoutfind.contacts.service.resolve", return_value="hub@corp.com"):
-            assert buy_address(deal) == DealState.RESOLVED
-
-        deal.lead.refresh_from_db()
-        assert deal.lead.email == "hub@corp.com"
-        assert deal.lead.first_name is None and deal.lead.last_name is None
 
     def test_a_miss_is_its_own_terminal(self, site_config):
         """Reachability failed, not fit — the ML labeler keeps the lead positive."""

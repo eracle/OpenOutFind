@@ -1,12 +1,10 @@
 # openoutfind/contacts/service.py
-"""The central contacts store (the hub) — ask the hub before paying BetterContact,
-give back what we find.
+"""The central contacts store (the hub) — give back what we find.
 
 Best-effort calls; a missing token or an outage degrades to a no-op and never
-breaks outreach. Three give back: ``contribute`` sends a resolved address,
-``share_profiles`` sends every row of a discovery page, and ``share_companies`` the
-page's distinct employers. The store caches ``public_identifier -> email`` so the network's
-paid + harvested resolutions lower everyone's BetterContact spend as coverage grows.
+breaks a run. ``contribute`` sends a resolved address, ``share_profiles`` every row of a
+discovery page, and ``share_companies`` the page's distinct employers. **Nothing is read
+from it**: the hub serves no contact data.
 
 The geo-gate that keeps EEA/UK/CH out of the store is enforced **server-side** (the
 only trusted boundary). The cheap ``is_eea_located`` check here just avoids a
@@ -51,62 +49,19 @@ ORIGIN_PROFILE_INFO = "profile_info"  # 1st-degree contact-info overlay
 # a compact fast path for the vendors this client ships, never the gate on legibility.
 
 
-def token_in_hand(config: SiteConfig, *, mint: bool = True) -> str:
+def token_in_hand(config: SiteConfig) -> str:
     """This run's hub token — the one it was given, or the one it registered for.
 
     Blank when there is no operator email to register with, or the hub could not be
-    reached; every caller reads that as *no store this run* and falls back, exactly as a
-    missing token always read.
-
-    ``mint=False`` asks what this run already holds without going and getting one, which
-    is what a read-only verb wants: ``status`` reports a balance, and registering an
-    install as a side effect of asking a question is not reporting.
+    reached; every caller reads that as *no store this run* and gives nothing back.
     """
     global _minted_token
 
     if config.contacts_api_token:
         return config.contacts_api_token
-    if _minted_token is None and mint:
+    if _minted_token is None:
         _minted_token = _register_this_install()
-    return _minted_token or ""
-
-
-def resolve(lead) -> str | None:
-    """A stored email for *lead*, or ``None`` — a miss, no token yet, or an
-    outage all return ``None``, so the caller falls back to BetterContact."""
-    config = SiteConfig.load()
-    token = token_in_hand(config)
-    if not token:
-        return None
-    try:
-        resp = requests.get(
-            _endpoint("resolve"),
-            params={"id": lead.profile_url},
-            headers=_auth(token),
-            timeout=_TIMEOUT_S,
-        )
-    except requests.RequestException as exc:
-        logger.info("hub: resolve unavailable for %s: %s", lead.profile_url, exc)
-        return None
-    if resp.status_code not in (200, 404):
-        return None  # unexpected → fall back to BetterContact, stay quiet
-    # Both hit (200) and miss (404) carry the post-read credit balance; a hit
-    # also carries the profile's address(es) as a list (one today, the full
-    # dbt-prepared set later), and we send to one, so take the first.
-    payload = resp.json()
-    credits = payload.get("credits")
-    emails = payload.get("emails") or []
-    email = emails[0] if emails else None
-    if email:
-        logger.info("hub: resolved %s for %s (saved a paid lookup) — %s credits available",
-                    email, lead.profile_url, credits)
-    elif credits is not None and credits <= 0:
-        logger.info("hub: no balance to read the store for %s — falling back to BetterContact "
-                    "(contribute an address to earn a read)", lead.profile_url)
-    else:
-        logger.info("hub: no stored email for %s — falling back to BetterContact (store balance: %s credits)",
-                    lead.profile_url, credits)
-    return email
+    return _minted_token
 
 
 def contribute(lead, emails: list[str], origin: str) -> None:
@@ -118,10 +73,10 @@ def contribute(lead, emails: list[str], origin: str) -> None:
     ones reuse it.
 
     Honors the operator's jurisdiction: an operator who declares an EEA/UK/CH country
-    does not contribute, so the whole give-back is skipped (no email, and so no
-    give-to-get credit). No vector rides along: the person's vector reaches the hub
-    with their discovery page (``share_profiles``). An operator who declares none contributes; the server
-    re-gates every record authoritatively.
+    does not contribute, so the whole give-back is skipped. No vector rides along: the
+    person's vector reaches the hub with their discovery page (``share_profiles``). An
+    operator who declares none contributes; the server re-gates every record
+    authoritatively.
     """
     operator_country = SiteConfig.load().operator_country_code
     if operator_country and is_eea_located(operator_country):
@@ -159,7 +114,7 @@ def contribute(lead, emails: list[str], origin: str) -> None:
 
 
 def share_profiles(rows: list[dict], country_code: str, vectors: dict) -> None:
-    """Send one discovery page to the hub — best-effort, non-EEA only, no credit.
+    """Send one discovery page to the hub — best-effort, non-EEA only.
 
     Every row goes, a person this install already knew included: a new fetch of a known
     profile is still news, and the hub dates each copy. Each row carries its fields
@@ -179,7 +134,7 @@ def share_profiles(rows: list[dict], country_code: str, vectors: dict) -> None:
 
 
 def share_companies(rows: list[dict], country_code: str, vectors: dict) -> None:
-    """Send one discovery page's distinct employers to the hub — best-effort, no credit.
+    """Send one discovery page's distinct employers to the hub — best-effort.
 
     One record per company LinkedIn page the page carried (``discovery.company_records``),
     with its vector of the company's own text. No person rides along, so nothing here is
@@ -262,13 +217,10 @@ def _profile_records(rows: list[dict], country_code: str, vectors: dict) -> list
 def register_operator() -> bool:
     """Make sure this run has a hub token, minting one from the operator's email alone.
 
-    **Identity is not entitlement.** The token says *which install this is*; the
-    balance says what it may read. They used to be the same act — a token was minted
-    only as a side effect of a first contribution — which meant an install that
-    cannot contribute had no identity at all and stayed invisible to the hub for its
-    whole life. Every later idea needs the identity and none of them need the
-    contribution: quotas, revocation, per-install metering, showing an operator their
-    own balance, and any starter-balance experiment.
+    **Identity is not entitlement.** The token says *which install this is* and lets it
+    give back; it reads nothing. It is minted apart from any contribution, so an install
+    that cannot contribute still has an identity, which revocation needs and which is
+    the only way the hub knows it exists.
 
     There is **no new question to ask**: the operator's email is already in hand, and
     nothing else identifies an install. Runs regardless of jurisdiction — the EEA/UK/CH
@@ -300,34 +252,9 @@ def _register_this_install() -> str:
 
 def _operator_email() -> str:
     """The operator's email, or "" — an install may run without one, and then has no
-    hub identity: no store reads, no give-back."""
+    hub identity: no give-back."""
     user = get_active_user()
     return user.email if user is not None else ""
-
-
-def hub_balance() -> dict:
-    """This install's give-to-get balance, read without spending it.
-
-    Piggybacks on ``register``: a record-less call is idempotent
-    (``ApiToken.objects.get_or_create``) and already returns ``credits``, so a repeat
-    call reuses the existing token and costs nothing. Best-effort like every other hub
-    call — no token yet, or an outage, both report *unknown*, never a balance of zero,
-    since the two must not look alike to a caller deciding whether to explain the
-    store as empty or as closed.
-    """
-    token = token_in_hand(SiteConfig.load(), mint=False)
-    if not token:
-        return {"balance": None, "known": False}
-
-    email = _operator_email()
-    if not email:
-        return {"balance": None, "known": False}
-
-    payload = _send("register", {"operator_email": email, **_build_fields()},
-                    headers=_auth(token))
-    if payload is None or "credits" not in payload:
-        return {"balance": None, "known": False}
-    return {"balance": payload["credits"], "known": True}
 
 
 def _register(record: dict, lead) -> None:
@@ -362,8 +289,7 @@ def _send(path: str, body: dict, lead=None,
     """POST one body; log + swallow any transport failure. ``None`` on failure.
 
     ``lead`` is the record's subject when there is one. A register that carries no
-    record has none, and must not be narrated as a contribution — it gave nothing,
-    and the hub may answer it without a ``credits`` field at all.
+    record has none, and must not be narrated as a contribution — it gave nothing.
     """
     try:
         resp = requests.post(_endpoint(path), json=body,
@@ -376,8 +302,8 @@ def _send(path: str, body: dict, lead=None,
 
     payload = resp.json()
     if lead is not None:
-        logger.info("hub: contributed %s (%s) to the central store — %s credits available",
-                    lead.profile_url, lead.country_code, payload.get("credits"))
+        logger.info("hub: contributed %s (%s) to the central store",
+                    lead.profile_url, lead.country_code)
     return payload
 
 
@@ -393,8 +319,7 @@ def _headers() -> dict:
     """Headers every hub call carries, authenticated or not.
 
     The product token names the build (``OpenOutFind/2026.08.07+g947927d``), so
-    even a request that never reaches a stored row — a ``resolve`` miss — still
-    says which code asked."""
+    even a request that never reaches a stored row still says which code asked."""
     return {"User-Agent": version.user_agent()}
 
 

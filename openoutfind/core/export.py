@@ -120,7 +120,7 @@ def lead_record(deal) -> dict:
     return {
         "email": lead.email,
         # From the enrichment provider's own response, never split in-house. Null for a
-        # lead resolved through the free hub cache, which never calls BetterContact.
+        # lead no lookup was bought for.
         "first_name": lead.first_name,
         "last_name": lead.last_name,
         "company": company.name if company else None,

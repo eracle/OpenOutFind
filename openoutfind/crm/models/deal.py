@@ -34,8 +34,8 @@ class DealState(models.TextChoices):
       and is deliberately absent from the export.
     - **FINDING_EMAIL** — a provider job is in flight; the deal is excluded from the
       candidate pool (so the next submit slot can't re-select it and double-charge)
-      while ``check_lookup`` polls to termination. A free hub-cache hit skips this
-      state entirely (READY_TO_FIND_EMAIL → RESOLVED directly, no submit).
+      while ``check_lookup`` polls to termination. A finder that answers in the same
+      call skips this state entirely (READY_TO_FIND_EMAIL → RESOLVED directly).
     - **RESOLVED** — an address is in hand. This is where a fully-enriched deal comes
       to rest, and resting costs nothing because nothing iterates it.
 

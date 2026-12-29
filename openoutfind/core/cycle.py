@@ -34,7 +34,7 @@ can do, so priority is just the order these are written in:
 
     1  FINDING_EMAIL          check the lookup            (not_before elapsed)
     2  QUALIFIED              score with the install's model
-    3  READY_TO_FIND_EMAIL    buy the address             (free sources first)
+    3  READY_TO_FIND_EMAIL    buy the address             (unless one is in hand)
     4  (the install itself)   top up the pipeline         (always)
 
 A state that is not listed is terminal, and terminal costs nothing: RESOLVED,
@@ -47,10 +47,9 @@ qualifying, for someone there is no room to email today* — which was right whi
 every lead ended in a send. Nothing rations discovery or qualification now: they cost
 the operator's own LLM key and nothing else, and the work is bounded the only way that
 matters — one unit per call, and a goal that says how many calls. Row 3 is the single
-paid step, and even there the payment is the last resort: an address in hand and the
-hub cache are tried first and cost nothing, so the key and the credit are checked on
-the paid leg alone rather than at the row. What caps the spend is the number the
-operator typed: a run stops at that many verified addresses.
+paid step, and even there an address already in hand costs nothing, so the key and the
+credit are checked on the paid leg alone rather than at the row. What caps the spend
+is the number the operator typed: a run stops at that many verified addresses.
 
 **Two rows are gone with the sending leg** — answering a reply and sending a first
 email — along with the mail pass and the daily warmth re-measure that fed them. They
@@ -210,13 +209,12 @@ def pipeline_summary(site_config, buy_addresses: bool = True) -> str:
 
     # Each gate said as its consequence rather than as its name — a boolean tells you
     # nothing — and **every consequence it has**. The BetterContact key does two jobs
-    # (Lead Finder discovery *and* paid enrichment), so losing it stops both. What it
-    # does not stop is the free address sources: an address already on the lead and the
-    # hub's cache are both still read. Qualification has no gate — it always runs.
+    # (Lead Finder discovery *and* paid enrichment), so losing it stops both.
+    # Qualification has no gate — it always runs.
     ranked = counts.get(DealState.READY_TO_FIND_EMAIL, 0)
 
     if not bettercontact.is_configured():
-        held = " · no BetterContact key, so no new discovery and free address sources only"
+        held = " · no BetterContact key, so no new discovery and no address lookups"
     elif not buy_addresses and ranked:
         held = f" · {ranked} ranked but addresses not requested — add --emails to buy them"
     else:
@@ -291,18 +289,12 @@ def _pool_signature() -> tuple[int, int]:
 def _buy_addresses(site_config, model) -> bool:
     from openoutfind.enrichment.lookup import buy_address
 
-    # **This row has no gate on it any more, and that is deliberate.** It used to
-    # decline unless a provider key was configured, which was a gate on the *row*
-    # standing in for a gate on the *spend* — and the row does more than spend. An
-    # address already on the lead and the hub's cross-operator cache are both free,
-    # both tried first, and a missing or exhausted key switched them off along with
-    # the paid leg, exactly when a free hit was worth the most.
-    #
-    # ``buy_address`` now owns the key check on the paid leg alone (``is_configured``,
-    # inside ``_submit``). Nothing checks a credit before spending one: an empty wallet
-    # is a 402 from the provider, typed at the HTTP boundary. What bounds the spend is
-    # the operator's own prepaid balance — see ``_top_up`` for why nothing here rations
-    # it on our side.
+    # **This row has no gate on it, and that is deliberate.** An address already on the
+    # lead resolves for free, key or no key, so ``buy_address`` owns the key check on the
+    # paid leg alone (``is_configured``, inside ``_submit``). Nothing checks a credit
+    # before spending one: an empty wallet is a 402 from the provider, typed at the HTTP
+    # boundary. What bounds the spend is the operator's own prepaid balance — see
+    # ``_top_up`` for why nothing here rations it on our side.
     deal = _due(DealState.READY_TO_FIND_EMAIL).filter(
         lead__disqualified=False).first()
     if deal is None:

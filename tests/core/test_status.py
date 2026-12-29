@@ -47,15 +47,6 @@ def has_key():
         yield
 
 
-@pytest.fixture
-def hub():
-    """Control the hub give-to-get balance without a network call."""
-    def _set(balance=None, known=False):
-        return patch("openoutfind.contacts.service.hub_balance",
-                     return_value={"balance": balance, "known": known})
-    return _set
-
-
 # ── the counts ───────────────────────────────────────────────────
 
 @pytest.mark.django_db
@@ -185,38 +176,27 @@ def test_credit_ask_carries_the_count_and_the_attributed_url(site_config, config
     assert action["url"] == bettercontact.SIGNUP_URL
 
 
-# ── the hub balance — a different number than the provider's own ──
-
-@pytest.mark.django_db
-def test_hub_balance_is_its_own_key_not_folded_into_credits(site_config, configured, has_key, balance, hub):
-    with balance(value=40), hub(balance=3, known=True):
-        document = status_module.build_status()
-
-    assert document["hub"] == {"balance": 3, "known": True}
-    assert document["credits"]["balance"] == 40  # unaffected — a different service
-
-
 # ── rendering ────────────────────────────────────────────────────
 
 @pytest.mark.django_db
-def test_json_is_one_object_and_nothing_else(site_config, configured, has_key, balance, hub, capsys):
+def test_json_is_one_object_and_nothing_else(site_config, configured, has_key, balance, capsys):
     from django.core.management import call_command
 
-    with balance(value=40), hub(balance=0, known=True):
+    with balance(value=40):
         call_command("status", "--json")
 
     document = json.loads(capsys.readouterr().out)  # would raise on any stray line
     assert set(document) == {
-        "config", "brief", "walk", "totals", "credits", "hub", "blocked", "next_action",
+        "config", "brief", "walk", "totals", "credits", "blocked", "next_action",
     }
 
 
 @pytest.mark.django_db
 def test_the_brief_in_force_is_reported_and_none_before_one(site_config, configured, has_key,
-                                                            balance, hub):
+                                                            balance):
     from openoutfind.core.pipeline.brief import adopt
 
-    with balance(value=40), hub(balance=0, known=True):
+    with balance(value=40):
         assert status_module.build_status()["brief"] is None
         adopt("A fit is: bakers.\nNot a fit: florists.")
         brief = status_module.build_status()["brief"]
@@ -243,10 +223,10 @@ def _person(verdict=None):
 
 @pytest.mark.django_db
 def test_a_page_reports_what_the_walk_expected_beside_what_came_back(site_config, configured,
-                                                                     has_key, balance, hub):
+                                                                     has_key, balance):
     _chosen_page(people=[_person(1), _person(0), _person(0), _person(1), _person()])
 
-    with balance(value=40), hub(balance=0, known=True):
+    with balance(value=40):
         [page] = status_module.build_status()["walk"]
 
     assert (page["expected_count"], page["leads_found"]) == (6.0, 33)
@@ -256,10 +236,10 @@ def test_a_page_reports_what_the_walk_expected_beside_what_came_back(site_config
 
 
 @pytest.mark.django_db
-def test_a_page_nobody_judged_has_no_observed_rate(site_config, configured, has_key, balance, hub):
+def test_a_page_nobody_judged_has_no_observed_rate(site_config, configured, has_key, balance):
     _chosen_page(people=[_person()])
 
-    with balance(value=40), hub(balance=0, known=True):
+    with balance(value=40):
         [page] = status_module.build_status()["walk"]
 
     assert page["verdicts"] == 0 and page["observed_rate"] is None
@@ -267,42 +247,23 @@ def test_a_page_nobody_judged_has_no_observed_rate(site_config, configured, has_
 
 @pytest.mark.django_db
 def test_human_summary_shows_the_pages_the_walk_chose_and_no_written_one(
-        site_config, configured, has_key, balance, hub):
+        site_config, configured, has_key, balance):
     _chosen_page(expected_count=None, expected_rate=None)
-    with balance(value=40), hub(balance=0, known=True):
+    with balance(value=40):
         assert "Walk:" not in render(status_module.build_status())
 
     Page.objects.update(expected_count=6.0, expected_rate=0.8)
-    with balance(value=40), hub(balance=0, known=True):
+    with balance(value=40):
         assert "N ~6 of 33 · θ 0.80" in render(status_module.build_status())
 
 
 @pytest.mark.django_db
-def test_human_summary_reports_the_balance_and_the_next_action(site_config, configured, has_key, balance, hub):
+def test_human_summary_reports_the_balance_and_the_next_action(site_config, configured, has_key, balance):
     DealFactory(lead=LeadFactory(), state=DealState.RESOLVED, reason="fits")
 
-    with balance(value=38), hub(balance=0, known=True):
+    with balance(value=38):
         text = render(status_module.build_status())
 
     assert "Credits: 38 left." in text
     assert "1 exportable" in text
     assert "Next: 1 qualified lead(s) ready." in text
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("hub_balance,known,line", [
-    (2, True, "Hub store: 2 free read(s)"),
-    (0, True, "Hub store: no balance — contribute an address to earn a read."),
-    # Unknown (no token, or an outage) is never rendered as a balance of zero.
-    (None, False, "Hub store: no balance on record"),
-])
-def test_human_summary_keeps_the_hub_balance_apart_from_bettercontact_credits(
-    site_config, configured, has_key, balance, hub, hub_balance, known, line
-):
-    """The give-to-get counter is never shown as the ``Credits:`` line — that is
-    BetterContact's own prepaid balance, a different service."""
-    with balance(value=40), hub(balance=hub_balance, known=known):
-        text = render(status_module.build_status())
-
-    assert line in text
-    assert "Credits: 40 left." in text

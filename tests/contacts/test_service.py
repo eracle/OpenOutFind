@@ -1,8 +1,7 @@
 # tests/contacts/test_service.py
 """Contacts store client — mock at the HTTP boundary (``service.requests``).
 
-Two best-effort calls: ``resolve`` (ask the hub before paying BetterContact) and
-``contribute`` (give back what we find, non-EU only, registering on first use).
+Best-effort calls that give back what we find, non-EU only, registering on first use.
 """
 import os
 from unittest.mock import MagicMock, patch
@@ -56,73 +55,6 @@ def _operator(db):
     return UserFactory(username="me", email="me@x.com")
 
 
-# ── resolve ──────────────────────────────────────────────────────────
-
-
-@pytest.mark.django_db
-class TestResolve:
-    def test_no_token_returns_none_without_a_call(self):
-        _config(token="")
-        lead = LeadFactory(profile_url="jane-doe")
-        with patch.object(service.requests, "get") as get:
-            assert service.resolve(lead) is None
-        get.assert_not_called()
-
-    def test_hit_returns_email(self):
-        _config()
-        lead = LeadFactory(profile_url="jane-doe")
-        body = {"public_identifier": "jane-doe", "emails": ["jane@acme.com"]}
-        with patch.object(service.requests, "get", return_value=_resp(200, body)):
-            assert service.resolve(lead) == "jane@acme.com"
-
-    def test_hit_with_multiple_emails_takes_first(self):
-        _config()
-        lead = LeadFactory(profile_url="jane-doe")
-        body = {"public_identifier": "jane-doe", "emails": ["jane@acme.com", "j@personal.com"]}
-        with patch.object(service.requests, "get", return_value=_resp(200, body)):
-            assert service.resolve(lead) == "jane@acme.com"
-
-    def test_hit_with_empty_emails_returns_none(self):
-        _config()
-        lead = LeadFactory(profile_url="jane-doe")
-        with patch.object(service.requests, "get", return_value=_resp(200, {"emails": []})):
-            assert service.resolve(lead) is None
-
-    def test_miss_returns_none(self):
-        _config()
-        lead = LeadFactory()
-        with patch.object(service.requests, "get", return_value=_resp(404, {})):
-            assert service.resolve(lead) is None
-
-    def test_outage_returns_none(self):
-        _config()
-        lead = LeadFactory()
-        with patch.object(
-            service.requests, "get", side_effect=requests.ConnectionError("boom"),
-        ):
-            assert service.resolve(lead) is None
-
-    def test_zero_balance_miss_logs_as_no_balance_not_as_a_store_miss(self, caplog):
-        """A permanent zero must not read like a miss — the client can tell the two
-        zeros apart on the wire (``credits``) and must say which it is."""
-        _config()
-        lead = LeadFactory(profile_url="jane-doe")
-        with patch.object(service.requests, "get", return_value=_resp(404, {"credits": 0})):
-            with caplog.at_level("INFO"):
-                assert service.resolve(lead) is None
-        assert any("no balance" in r.message for r in caplog.records)
-        assert not any("no stored email" in r.message for r in caplog.records)
-
-    def test_positive_balance_miss_logs_as_a_store_miss(self, caplog):
-        _config()
-        lead = LeadFactory(profile_url="jane-doe")
-        with patch.object(service.requests, "get", return_value=_resp(404, {"credits": 3})):
-            with caplog.at_level("INFO"):
-                assert service.resolve(lead) is None
-        assert any("no stored email" in r.message for r in caplog.records)
-        assert not any("no balance" in r.message for r in caplog.records)
-
-
 # ── contribute ───────────────────────────────────────────────────────
 
 
@@ -153,7 +85,7 @@ class TestContribute:
         _config(token="tok")
         lead = LeadFactory(profile_url="jane-doe", country_code="in")
         with patch.object(
-            service.requests, "post", return_value=_resp(200, {"accepted": 1, "credits": 7}),
+            service.requests, "post", return_value=_resp(200, {"accepted": 1}),
         ) as post:
             # the empty string is filtered out
             service.contribute(lead, ["jane@acme.com", ""], service.ORIGIN_PROFILE_INFO)
@@ -491,9 +423,8 @@ class TestShareCompanies:
 class TestRegisterOperator:
     """Identity is not entitlement.
 
-    The token says *which install this is*; the balance says what it may read. They
-    used to be one act — a token existed only as a side effect of a first
-    contribution — so an install that cannot contribute had no identity at all.
+    The token says *which install this is* and reads nothing. It is minted apart from
+    any contribution, so an install that cannot contribute still has an identity.
     """
 
     def test_it_mints_from_the_email_alone_with_no_record(self):
@@ -592,13 +523,14 @@ class TestBuildReporting:
         assert "client_dirty" not in post.call_args.kwargs["json"]
 
     def test_every_call_carries_the_version_user_agent(self):
-        """Including resolve, which never reaches a stored row."""
-        _config()
-        lead = LeadFactory(profile_url="jane-doe")
+        """The register that mints a token, and the contribution made with it."""
+        _config(token="")
+        lead = LeadFactory(profile_url="jane-doe", country_code="us")
         with patch.object(service.version, "version_string", return_value="2026.08.07+gabc1234"), \
-             patch.object(service.requests, "get", return_value=_resp(body={"emails": []})) as get:
-            service.resolve(lead)
-        assert get.call_args.kwargs["headers"]["User-Agent"] == "OpenOutFind/2026.08.07+gabc1234"
+             patch.object(service.requests, "post", return_value=_resp(body={"token": "t"})) as post:
+            service.contribute(lead, ["jane@acme.com"], service.ORIGIN_BETTERCONTACT)
+        assert [call.kwargs["headers"]["User-Agent"] for call in post.call_args_list] == [
+            "OpenOutFind/2026.08.07+gabc1234"] * 2
 
     def test_register_carries_the_build_of_the_first_contribution(self):
         _config(token="")
@@ -608,43 +540,3 @@ class TestBuildReporting:
                           return_value=_resp(body={"token": "t", "credits": 1})) as post:
             service.contribute(lead, ["jane@acme.com"], service.ORIGIN_BETTERCONTACT)
         assert post.call_args.kwargs["json"]["client_sha"] == "b" * 40
-
-
-# ── the give-to-get balance, for status ───────────────────────────────
-
-
-@pytest.mark.django_db
-class TestHubBalance:
-    """Read-back for ``status`` — a different number than the provider's own
-    credits, read without spending the one it reports."""
-
-    def test_no_token_is_unknown_without_a_call(self):
-        _config(token="")
-        with patch.object(service.requests, "post") as post:
-            assert service.hub_balance() == {"balance": None, "known": False}
-        post.assert_not_called()
-
-    def test_known_balance_reuses_the_existing_token(self):
-        _config(token="tok")
-        with patch.object(
-            service.requests, "post", return_value=_resp(200, {"token": "tok", "credits": 4}),
-        ) as post:
-            assert service.hub_balance() == {"balance": 4, "known": True}
-        url, kwargs = post.call_args.args[0], post.call_args.kwargs
-        assert url.endswith("/api/v2/register/")
-        assert kwargs["headers"]["Authorization"] == "Bearer tok"
-        assert "public_identifier" not in kwargs["json"]
-
-    def test_zero_balance_is_known_not_unknown(self):
-        _config(token="tok")
-        with patch.object(
-            service.requests, "post", return_value=_resp(200, {"token": "tok", "credits": 0}),
-        ):
-            assert service.hub_balance() == {"balance": 0, "known": True}
-
-    def test_outage_is_unknown(self):
-        _config(token="tok")
-        with patch.object(
-            service.requests, "post", side_effect=requests.ConnectionError("boom"),
-        ):
-            assert service.hub_balance() == {"balance": None, "known": False}

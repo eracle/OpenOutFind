@@ -74,7 +74,7 @@ class TestLeadRecord:
         assert record["company"] is None and record["website"] is None
 
     def test_an_unenriched_lead_exports_null_name_parts(self, site_config):
-        """A hub-cache hit resolves an address and no identity. Nothing is invented."""
+        """No lookup was bought, so no name parts came back. Nothing is invented."""
         deal = _deal(site_config, first_name=None, last_name=None)
 
         record = export.lead_record(deal)

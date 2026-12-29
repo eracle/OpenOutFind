@@ -35,7 +35,6 @@ def build_status() -> dict:
     config = _config_state()
     totals = _pipeline_counts()
     credits = _credits()
-    hub = _hub_balance()
     blocked = _blocked(config, credits, totals)
 
     return {
@@ -44,7 +43,6 @@ def build_status() -> dict:
         "walk": _walk(),
         "totals": totals,
         "credits": credits,
-        "hub": hub,
         "blocked": blocked,
         "next_action": next_action(config, credits, totals),
     }
@@ -179,16 +177,6 @@ def _signup_url() -> str:
 
     finder = provider.active()
     return finder.SIGNUP_URL if finder else DEFAULT_SIGNUP_URL
-
-
-def _hub_balance() -> dict:
-    """The give-to-get counter — a different number on a different service than
-    ``_credits()``, which is the configured finder's own prepaid balance. Showing one while
-    calling it the other would be worse than showing neither, so it gets its own key.
-    """
-    from openoutfind.contacts.service import hub_balance
-
-    return hub_balance()
 
 
 # ── what is blocked, and why ─────────────────────────────────────

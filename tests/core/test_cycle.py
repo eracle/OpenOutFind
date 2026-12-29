@@ -118,10 +118,8 @@ class TestBuyingIsOffUnlessAskedFor:
         assert _called(steps) == {"top_up"}
 
     def test_the_row_is_reached_without_a_provider_key(self, site_config, steps):
-        """**The row is not a gate on the spend.** It used to decline unless a key was
-        configured, which also switched off the free sources inside ``buy_address`` —
-        an address in hand and the hub cache — exactly when a free hit was worth most.
-        The key is now checked on the paid leg alone, so the row still runs.
+        """**The row is not a gate on the spend.** The key is checked on the paid leg
+        alone, so an address already in hand still resolves without one.
         """
         _deal(site_config, DealState.READY_TO_FIND_EMAIL, email="known@corp.com")
 
@@ -286,7 +284,7 @@ class TestOneActionAtATime:
         with patch("openoutfind.enrichment.bettercontact.is_configured", return_value=False):
             summary = cycle.pipeline_summary(site_config)
 
-        assert "no new discovery" in summary and "free address sources only" in summary
+        assert "no new discovery" in summary and "no address lookups" in summary
 
     def test_ranked_leads_and_no_emails_flag_names_that_gate(self, site_config):
         """The gate most likely to be holding on a bare `find` is the one it never

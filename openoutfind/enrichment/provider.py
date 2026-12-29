@@ -22,7 +22,7 @@ implements:
     NAME            str, the wire value for the hub's contribution origin, and the
                     value OPENOUTFIND_EMAIL_FINDER names it by
     SIGNUP_URL      str, the one path to an account
-    CONTRIBUTES     bool — may a hit be given back to the hub's shared cache
+    CONTRIBUTES     bool — may a hit be given back to the hub's store
     VERIFIED_STATUSES  frozenset — its statuses that confirm the inbox exists, lowercase
     is_configured() bool — is there a key
     credit_balance() int — raises ProviderUnavailable if it cannot be read

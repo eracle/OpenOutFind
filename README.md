@@ -291,7 +291,7 @@ enrichment on top, never a precondition — so the file can carry rows with a bl
 |---|------|-------------|
 | 1 | **check a lookup** | Polls an in-flight work-email job: hit → `RESOLVED`, miss → `NO_EMAIL_FOUND`, still running → ask again later on the same job. |
 | 2 | **rank the pool** | Promotes the qualified leads the model is confident about. |
-| 3 | **buy an address** | Free hub-cache hit resolves immediately; otherwise fires a paid provider job and parks the deal at `FINDING_EMAIL`. |
+| 3 | **buy an address** | Fires a paid provider job and parks the deal at `FINDING_EMAIL`. |
 | 4 | **top up** | Discovers and qualifies more leads. |
 
 Only step 3 costs money, and its only gate is whether you configured a provider. **Steps 2 and 4 are ungated on purpose**: searching the index is free and qualifying costs one call against your own LLM key, so there is nothing to ration — and what bounds the paid step is the number you typed: it stops at that many verified addresses, about one credit each, plus one for each catch-all address left out.

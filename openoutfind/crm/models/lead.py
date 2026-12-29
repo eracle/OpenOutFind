@@ -42,9 +42,9 @@ class Lead(models.Model):
     # **Null means we were never told**, and nothing here is inferred. Discovery reports
     # one ``contact_full_name``; the paid enrichment response reports the real
     # ``contact_first_name``/``contact_last_name`` (``emails/steps/lookup.py`` writes
-    # them). A lead resolved from the free hub cache never reaches that provider, so its
-    # name parts stay null rather than being split in-house — they feed a sequencer's
-    # ``{{first_name}}`` merge tag, where a guess shows up in someone's cold email.
+    # them). Without a lookup the name parts stay null rather than being split in-house —
+    # they feed a sequencer's ``{{first_name}}`` merge tag, where a guess shows up in
+    # someone's cold email.
     full_name = models.CharField(max_length=200, null=True, blank=True, default=None)
     first_name = models.CharField(max_length=100, null=True, blank=True, default=None)
     last_name = models.CharField(max_length=100, null=True, blank=True, default=None)

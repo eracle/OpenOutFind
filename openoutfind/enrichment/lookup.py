@@ -1,8 +1,7 @@
 # openoutfind/enrichment/lookup.py
 """The paid email lookup, in two steps: buy the address, then check on it.
 
-``buy_address`` resolves free sources first — an address already on the lead, then
-the hub's cross-operator cache — and only pays the configured finder when both miss.
+``buy_address`` pays the configured finder, unless an address is already on the lead.
 **Which finder that is, this module does not know**: ``provider.active()`` answers with
 whichever vendor the operator holds a key for, and the two differ only in whether they
 answer in the same call. An async finder returns a ``request_id`` and nothing waits on
@@ -11,16 +10,14 @@ later; a sync one is already terminal when ``start`` returns and lands on RESOLV
 without touching FINDING_EMAIL at all.
 
     already has email  → RESOLVED                (no lookup, no credit)
-    free hub-cache hit → RESOLVED                (no provider job, no credit)
     sync finder hit    → RESOLVED                (one call, no handle, no poll)
     async submit       → FINDING_EMAIL           (job submitted, poll from the deal)
     couldn't run       → stays READY_TO_FIND_EMAIL (no key / no credits / API down)
 
-**The free sources are not gated on the paid one.** The key check sits in ``_submit``,
-on the paid leg alone, and an empty wallet is a 402 raised from the same place — so an
-address already in hand and the hub cache still resolve when there is neither key nor
-credit, which is precisely when a free hit is worth the most. The gate used to stand one
-level up, in ``cycle._buy_addresses``, where a missing key turned off the free reads too.
+**An address in hand is not gated on the paid lookup.** The key check sits in
+``_submit``, on the paid leg alone, and an empty wallet is a 402 raised from the same
+place — so an address already on the lead still resolves when there is neither key nor
+credit.
 
 **The handle lives on the deal**, not in an external row: ``lookup_request_id`` and
 ``lookup_attempt`` are columns, so an in-flight job survives a restart and its
@@ -53,28 +50,16 @@ logger = logging.getLogger(__name__)
 
 
 def buy_address(deal) -> DealState | None:
-    """Resolve this deal's work email, cheapest source first. Returns the next state."""
-    from openoutfind.contacts import service as contacts
-
+    """Resolve this deal's work email: the one in hand, or a paid lookup. Returns the next state."""
     logger.info("%s", block_header(
         f"buy_address · {deal.lead.profile_url}", "cyan"))
 
-    # Already in hand — imported, or an earlier hub give-back. No lookup, no credit.
+    # Already in hand. No lookup, no credit.
     if deal.lead.email:
         logger.info("%s", step_line(
             "known email", "already resolved → RESOLVED", glyph="✓", color="green"))
         return DealState.RESOLVED
 
-    # Free hub cache next — a hit skips the provider job, and the credit, entirely.
-    cached = contacts.resolve(deal.lead)
-    if cached:
-        deal.lead.email = cached
-        deal.lead.save(update_fields=["email"])
-        logger.info("%s", step_line(
-            "hub cache", "hit → RESOLVED", glyph="✓", color="green"))
-        return DealState.RESOLVED
-
-    logger.info("%s", step_line("hub cache", "miss"))
     return _submit(deal)
 
 

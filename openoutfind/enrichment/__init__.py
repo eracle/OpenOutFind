@@ -10,9 +10,8 @@ The split is between *the providers*, *the seam* and *the pipeline step*:
 - **Discovery is not behind the seam.** ``discovery.py`` pages BetterContact's free
   Lead Finder index through ``submit_and_poll`` on the same key that pays for its
   enrichment.
-- ``lookup`` is the step the cycle drives: ``buy_address`` resolves the free sources
-  first and runs the finder only if they miss, ``check_lookup`` polls anything left
-  in flight.
+- ``lookup`` is the step the cycle drives: ``buy_address`` runs the finder unless
+  the lead already has an address, ``check_lookup`` polls anything left in flight.
 
 **This is deliberately not part of discovery, and no longer part of a mail package.**
 It used to live under ``emails/`` because a resolved address existed to be written to;

@@ -139,7 +139,7 @@ class TestEitherTransportResolves:
         contribute.assert_called_once_with(deal.lead, ["alice@acme.com"], "apollo")
 
     def test_a_finder_that_may_not_share_is_never_given_back(self, config, site_config):
-        """The hub cache is shared, so a finder can keep its addresses out of it."""
+        """The hub is a third party, so a finder can keep its addresses out of it."""
         deal = _ready_to_find(site_config)
         finder = _sync_finder(PollOutcome(running=False, email="alice@acme.com"),
                               contributes=False)
