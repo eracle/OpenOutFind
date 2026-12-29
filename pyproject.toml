@@ -68,6 +68,9 @@ dependencies = [
     # nutpie compiles the PyMC model with numba, so no C++ compiler is needed.
     "pymc>=6.4.0,<7",
     "nutpie>=0.16.11,<1",
+    # The newest NumPy that numba supports: beside 2.6 an installer can fall back to an old
+    # numba beta, which fails to compile the model. Move it when numba takes 2.6.
+    "numpy==2.5.5",
     "pytz>=2024.1",
     "imapclient>=3,<4",
     "tenacity>=8,<10",
