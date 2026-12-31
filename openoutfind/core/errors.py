@@ -31,6 +31,10 @@ class ErrorType:
     PROVIDER_UNAVAILABLE = "provider_unavailable"
     """The provider could not be reached at all — distinct from any answer it gave."""
 
+    PROVIDER_REJECTED = "provider_rejected"
+    """Any other 4xx — the provider was reached and refused this request. Its own words are
+    in the message, and the same request gets the same answer, so it is never retried."""
+
     BAD_CONFIG = "bad_config"
     """A configuration value is set but unusable."""
 

@@ -9,11 +9,13 @@ from __future__ import annotations
 from unittest.mock import patch
 
 import pytest
+import requests
 
 from openoutfind.core import meter
 from openoutfind.core.conf import WALK_CONFIG
 from openoutfind.core.config import SiteConfig
 from openoutfind.core.errors import ErrorType
+from openoutfind.core.job import Goal, run_job
 from openoutfind.core.models import PAGE_SIZE, Page, PageLead, Search
 from openoutfind.core.pipeline import walk
 from openoutfind.core.pipeline.discover import discover
@@ -299,11 +301,54 @@ class TestTakingPagesIn:
                    for arm in walk.search_arms.Frontier(None).arms())
 
     @pytest.mark.parametrize("error_type", [ErrorType.PROVIDER_AUTH,
-                                            ErrorType.PROVIDER_RATE_LIMITED])
+                                            ErrorType.PROVIDER_RATE_LIMITED,
+                                            ErrorType.PROVIDER_REJECTED])
     def test_a_refusal_stops_the_run_instead_of_reading_as_nobody(self, site, error_type):
         refusal = BetterContactUnavailable("no", error_type=error_type)
         with pytest.raises(BetterContactUnavailable):
             _run(site, FakeLeadFinder(outages={"founder"}, error=refusal))
+
+    def test_a_refusal_keeps_the_people_the_other_searches_brought(self, site):
+        """Raised before the harvest, it left their pages recorded and nobody on them."""
+        refusal = BetterContactUnavailable("no", error_type=ErrorType.PROVIDER_REJECTED)
+        with pytest.raises(BetterContactUnavailable):
+            _run(site, FakeLeadFinder(outages={TITLES[-1]}, error=refusal))
+
+        assert Page.objects.count() == POPULATION - 1
+        assert all(page.pagelead_set.count() == page.rows for page in Page.objects.all())
+
+
+class TestAnOutage:
+    @pytest.fixture
+    def waits(self):
+        with patch.object(walk.time, "sleep") as sleep:
+            yield lambda: [call.args[0] for call in sleep.call_args_list]
+
+    def test_a_round_nobody_answers_is_waited_out_then_ends_the_run(self, site, waits):
+        """The provider being down used to fire the same round at speed for ever."""
+        finder = FakeLeadFinder(outages=set(TITLES))
+
+        with pytest.raises(BetterContactUnavailable) as exc:
+            _run(site, finder)
+
+        assert exc.value.error_type == ErrorType.PROVIDER_UNAVAILABLE
+        assert waits() == list(walk.OUTAGE_WAITS_SECONDS)
+        assert len(finder.calls) == POPULATION * (len(walk.OUTAGE_WAITS_SECONDS) + 1)
+        assert not Page.objects.exists() and not Search.objects.filter(dead=True).exists()
+
+    def test_a_provider_that_comes_back_is_searched_as_if_it_never_left(self, site, waits):
+        finder = FakeLeadFinder(outages=set(TITLES))
+
+        with patch.object(walk.time, "sleep", side_effect=lambda _: finder.outages.clear()):
+            fired = _run(site, finder)
+
+        assert fired.fired == POPULATION
+        assert Page.objects.count() == POPULATION
+
+    def test_one_answer_is_enough_to_go_on(self, site, waits):
+        fired = _run(site, FakeLeadFinder(outages=set(TITLES[1:])))
+
+        assert fired.fired == 1 and waits() == []
 
 
 class TestTheNextRound:
@@ -403,3 +448,24 @@ class TestDiscover:
         with population, anchored, patch("openoutfind.discovery.search",
                                          side_effect=FakeLeadFinder()):
             assert discover(site) is True
+
+
+class TestTheRunEndsWhenTheProviderSaysNo:
+    def test_a_search_refused_with_a_422_ends_the_job_and_says_why(self, site):
+        """It read as an outage, so the job fired the refused search again until killed."""
+        posts = []
+
+        def refuse(session, method, url, **kwargs):
+            posts.append(url)
+            assert len(posts) <= POPULATION, "the refused round was fired again"
+            response = requests.Response()
+            response.status_code, response.url = 422, url
+            response._content = b'{"message": "unknown filter value"}'
+            return response
+
+        population, anchored = _cold_start()
+        with population, anchored, patch.object(requests.Session, "request", refuse):
+            result = run_job(site, Goal(1))
+
+        assert result.stopped_because == ErrorType.PROVIDER_REJECTED
+        assert "unknown filter value" in result.detail

@@ -83,9 +83,10 @@ def discover(site_config, qualifier=None) -> bool:
     """Run one round of the walk. Returns whether one was fired.
 
     ``False`` means no search on the frontier brings anybody new, or a gate is shut. A
-    provider *refusal* propagates (``walk._take_in``): a rejected key must never be read as
-    a search that matches nobody. ``qualifier`` scores the store's people, which is what
-    the frontier is valued on; without one, only judged people count.
+    provider *refusal* propagates (``walk.run_round``), and so does an outage that outlasts
+    its waits: neither may be read as a search that matches nobody. ``qualifier`` scores
+    the store's people, which is what the frontier is valued on; without one, only judged
+    people count.
 
     Two gates: no finder key means the index can't be reached, and no product or target
     means there is nothing to write the initial population from.

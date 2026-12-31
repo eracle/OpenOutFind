@@ -42,13 +42,20 @@ from dataclasses import dataclass
 from termcolor import colored
 
 from openoutfind.core.errors import ErrorType, OpenOutFindError
+from openoutfind.core.logblock import step_line
 from openoutfind.core.pipeline import search_arms
+from openoutfind.enrichment.bettercontact import BetterContactUnavailable
 
 logger = logging.getLogger(__name__)
 
 # Where a search's first poll goes until the store has measured its own ready time: the
 # probe saw searches ready 1.1–3.6s after the submit.
 FIRST_POLL_SECONDS = 1.5
+
+# How long to wait before firing a round again when every search in it met an outage. Past
+# the last one the run stops: an outage leaves no trace, so the frontier would offer the
+# same searches again, at speed, for as long as it lasted.
+OUTAGE_WAITS_SECONDS = (5, 15, 45)
 
 
 @dataclass(frozen=True)
@@ -82,7 +89,6 @@ def _fire_all(arms, api_key: str) -> list:
     from openoutfind.core import meter
     from openoutfind.core.models import PAGE_SIZE
     from openoutfind.discovery import search
-    from openoutfind.enrichment.bettercontact import BetterContactUnavailable
 
     first_poll = meter.mean(meter.SEARCH_READY_SECONDS, FIRST_POLL_SECONDS)
     shape = _shape()
@@ -99,28 +105,57 @@ def _fire_all(arms, api_key: str) -> list:
         return list(executor.map(fire, arms))
 
 
+def _fire_through_outages(arms, api_key: str) -> list:
+    """``_fire_all``, fired again after each of ``OUTAGE_WAITS_SECONDS`` while no search of
+    the round gets an answer. Raises the outage when the last one gets none either.
+
+    One answer is enough to go on: the provider is up, and a search that missed it stays
+    on the frontier.
+    """
+    results = _fire_all(arms, api_key)
+    for wait in OUTAGE_WAITS_SECONDS:
+        if not all(_is_outage(result) for result in results):
+            return results
+        logger.warning("%s", step_line("fetch", f"provider unavailable ({results[0]}) — "
+                                                f"firing the round again in {wait}s",
+                                       glyph="⚠", color="yellow"))
+        time.sleep(wait)
+        results = _fire_all(arms, api_key)
+    if all(_is_outage(result) for result in results):
+        raise results[0]
+    return results
+
+
+def _is_outage(result) -> bool:
+    """The provider could not be reached: nothing was learned about the search."""
+    return (isinstance(result, BetterContactUnavailable)
+            and result.error_type == ErrorType.PROVIDER_UNAVAILABLE)
+
+
+def _is_refusal(result) -> bool:
+    """The provider answered no (bad key, no credits, rate-limited through the backoff, a
+    request it will not take): asking again gets the same answer."""
+    return isinstance(result, BetterContactUnavailable) and not _is_outage(result)
+
+
 def _take_in(arm, result, round_number: int):
     """Record one fired arm and its page. Returns ``(page, rows)``, or ``None`` when it
     leaves no page; ``harvest`` takes the whole round's rows in at once.
 
-    A provider refusal (bad key, no credits, rate-limited through the backoff) is
-    re-raised: every later search would repeat it. An outage is not evidence about the
-    search and leaves no trace. An empty page 1 with a positive count is a transport
-    artifact — the burst that once answered a 71-million-lead query with nothing in 0.0s
-    — and leaves no trace either; with a count of 0 the search is dead. An empty deeper
+    Neither a refusal nor an outage is evidence about the search, so neither leaves a
+    trace here; a refusal ends the run once the round is taken in (``run_round``). An empty
+    page 1 with a positive count is a transport artifact — the burst that once answered a
+    71-million-lead query with nothing in 0.0s — and leaves no trace either; with a count of 0 the search is dead. An empty deeper
     page is recorded: it marks the search's bottom.
     """
     from openoutfind.core import meter
-    from openoutfind.core.errors import ErrorType
     from openoutfind.core.models import PAGE_SIZE, Page, Search
-    from openoutfind.discovery import query_header, step_line
-    from openoutfind.enrichment.bettercontact import BetterContactUnavailable
+    from openoutfind.discovery import query_header
 
     if isinstance(result, BetterContactUnavailable):
-        if result.error_type != ErrorType.PROVIDER_UNAVAILABLE:
-            raise result
-        logger.warning("%s", step_line("fetch", f"provider unavailable ({result}) — "
-                                                f"{arm} not fired", glyph="⚠", color="red"))
+        said = "provider unavailable" if _is_outage(result) else "provider refused"
+        logger.warning("%s", step_line("fetch", f"{said} ({result}) — {arm} not fired",
+                                       glyph="⚠", color="red"))
         return None
 
     fetched, ready = result
@@ -191,6 +226,10 @@ def run_round(site_config, qualifier) -> Round | None:
     The first call writes the initial population and the anchors (an LLM call each, or
     the one ``population_pending`` under ``--agent-qualify``) and fires the population
     whole.
+
+    A provider refusal is raised, since every later round would repeat it — but only after
+    the pages that did land are in the store with their people. A page recorded without
+    them would read as a search that brought nobody.
     """
     from django.db.models import Max
 
@@ -213,7 +252,7 @@ def run_round(site_config, qualifier) -> Round | None:
             else search_arms.next_round(qualifier, number, site_config))
     if not arms:
         return None
-    results = _fire_all(arms, site_config.bettercontact_api_key)
+    results = _fire_through_outages(arms, site_config.bettercontact_api_key)
 
     pages = [taken for arm, result in zip(arms, results)
              if (taken := _take_in(arm, result, number)) and taken[1]]
@@ -231,7 +270,11 @@ def run_round(site_config, qualifier) -> Round | None:
         # New leads make a new pool, so how often its verdicts fit starts over.
         meter.reset(meter.POOL_FIT)
 
-    return _log(number, arms, len(pages), new_leads)
+    fired = _log(number, arms, len(pages), new_leads)
+    for result in results:
+        if _is_refusal(result):
+            raise result
+    return fired
 
 
 def _log(number: int, arms, fired: int, new_leads: int) -> Round:

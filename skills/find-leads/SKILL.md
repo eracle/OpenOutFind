@@ -337,6 +337,7 @@ is a stable string worth branching on:
 | `provider_out_of_credits` | Credits exhausted. | Free `find N` still works; addresses do not. |
 | `provider_rate_limited` | 429. | Back off. **Never retry at speed** — the provider's docs say that can block the account. |
 | `provider_unavailable` | Provider unreachable at all. | Transient; retry later. |
+| `provider_rejected` | The provider was reached and refused the request (a 4xx that is none of the above). | Do not retry as is; read the message, which quotes the provider. |
 | `bad_config` | A value is set but unusable (e.g. a negative count). | Read the message; it names the field. |
 | `qualify_pending` | `--agent-qualify` stopped one candidate short of the `AI_MODEL` call it opted out of. | Judge the candidate carried on the error object, then re-run with `--verdict`/`--reason` — see *Answering qualify yourself*. |
 | `population_pending` | `--agent-qualify` on a fresh store: the walk's 4 initial searches and the ideal profiles are needed first. | Write them from the error's `product_docs`/`campaign_target`/`rules` in its `schema`, then re-run with `--population '<json>'`. |

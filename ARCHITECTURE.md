@@ -212,9 +212,13 @@ What a program depends on, and the reason both exist as one place rather than a 
   `bad_config: OPENOUTFIND_LLM_API_KEY`. It used to catch `Exception`, so when `anthropic` 1.0.0
   dropped `temperature` the resulting `TypeError` in our own process read as a rejected key and sent
   the operator after credentials that were fine. A broken install is a bug and gets its traceback.
-- **The provider's refusals are three different things**, typed at the HTTP boundary in
+- **The provider's refusals are four different things**, typed at the HTTP boundary in
   `bettercontact._request`: 401 → `provider_auth`, 402 → `provider_out_of_credits`, an exhausted 429
-  backoff → `provider_rate_limited`. Everything else stays `provider_unavailable`.
+  backoff → `provider_rate_limited`, and any other 4xx but a 408 or 425 → `provider_rejected`, with
+  the response body in the message. Everything else stays `provider_unavailable`. **A refusal ends the
+  run and an outage is waited out**: a round in which no search got an answer is fired again after
+  5, 15 and 45 seconds (`walk.OUTAGE_WAITS_SECONDS`) and then ends the run too. Neither leaves a
+  trace in the store, so a run that went on would be offered the same searches at speed, forever.
 - **A 429 is backed off, never retried at speed** — their docs warn that a client which keeps firing
   can get the *account* blocked. The backoff is `urllib3.Retry` mounted on the session
   (`_RETRY`: 5 attempts, `backoff_factor=5` doubling, `backoff_max=120`, `respect_retry_after_header`,

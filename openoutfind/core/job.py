@@ -147,7 +147,8 @@ def _work_to_goal(site_config, goal: Goal, on_new_lead, buy_addresses: bool,
             return result
         except ProviderUnavailable as exc:
             # A refusal the provider will repeat — a rejected key, an empty wallet, a
-            # 429 that outlasted its backoff. Discovery raises these rather than
+            # 429 that outlasted its backoff, a request it will not take — or an outage
+            # that outlasted the walk's waits. Discovery raises these rather than
             # returning an empty page, so the run ends naming the refusal instead of
             # reporting the leads it did not find. The rows already produced stand.
             result.stopped_because = exc.error_type

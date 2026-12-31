@@ -32,12 +32,13 @@ def unkeyed(db, configure):
     return configure(bettercontact_api_key="")
 
 
-def _response(body, error=None, status_code=200, headers=None):
+def _response(body, error=None, status_code=200, headers=None, text=""):
     resp = MagicMock()
     resp.json.return_value = body
     resp.raise_for_status.side_effect = error
     resp.status_code = status_code
     resp.headers = headers or {}
+    resp.text = text
     return resp
 
 
@@ -255,7 +256,7 @@ class TestRequestBudget:
         assert take.call_count == 1
 
 
-# ── the provider's refusals are three different things ────────────────
+# ── the provider's refusals are four different things ────────────────
 
 class TestRefusals:
     @pytest.mark.parametrize("status_code,expected", [
@@ -268,6 +269,32 @@ class TestRefusals:
             bettercontact.credit_balance()
 
         assert exc.value.error_type == expected
+
+    @pytest.mark.parametrize("status_code", [400, 403, 422])
+    def test_a_refused_request_says_what_the_provider_said(self, status_code):
+        post = MagicMock(return_value=_response(
+            {}, status_code=status_code, text='{"error":\n  "limit must be at most 200"}'))
+        with _patch_session(post=post), pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact.search_and_poll("k", "https://x/async", {}, 0)
+
+        assert exc.value.error_type == ErrorType.PROVIDER_REJECTED
+        assert f'({status_code}): {{"error": "limit must be at most 200"}}' in str(exc.value)
+
+    def test_a_long_refusal_is_cut_short(self):
+        post = MagicMock(return_value=_response({}, status_code=403, text="<p>" * 5000))
+        with _patch_session(post=post), pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact.search_and_poll("k", "https://x/async", {}, 0)
+
+        assert len(str(exc.value)) < 400
+
+    @pytest.mark.parametrize("status_code", [408, 425, 500, 503])
+    def test_a_status_about_the_moment_stays_an_outage(self, status_code):
+        post = MagicMock(return_value=_response(
+            {}, error=requests.HTTPError(str(status_code)), status_code=status_code))
+        with _patch_session(post=post), pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact.search_and_poll("k", "https://x/async", {}, 0)
+
+        assert exc.value.error_type == ErrorType.PROVIDER_UNAVAILABLE
 
     def test_an_exhausted_429_backoff_is_reported_as_rate_limited(self, keyed):
         get = MagicMock(side_effect=requests.exceptions.RetryError("too many 429s"))

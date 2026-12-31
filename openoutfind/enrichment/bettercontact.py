@@ -100,6 +100,13 @@ VERIFIED_STATUSES = frozenset({"valid", "deliverable"})
 # run allows it, and BetterContact bills it either way.
 _CATCH_ALL_STATUSES = frozenset({"catch_all_safe"})
 
+# The 4xx answers about the moment rather than the request: a timeout, and *too early*.
+# Everything else in the range is the provider refusing what we sent.
+_TRANSIENT_4XX = frozenset({408, 425})
+# How much of a refusal's body the error carries: enough for the provider's sentence, not
+# for a Cloudflare page.
+_REFUSAL_BODY_CHARS = 300
+
 # Cloudflare 403s a non-browser User-Agent (error 1010), so spoof a browser.
 _BROWSER_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -145,8 +152,9 @@ class BetterContactUnavailable(ProviderUnavailable):
 
     Carries a stable ``error_type`` from ``core.errors.ErrorType`` so a caller can
     tell *why* without matching on the message. The default is
-    ``provider_unavailable``; the HTTP layer narrows it to auth, out-of-credits or
-    rate-limited, which are three different things to a reader and to the funnel.
+    ``provider_unavailable``; the HTTP layer narrows it to auth, out-of-credits,
+    rate-limited or rejected, which are four different things to a reader and to the
+    funnel.
 
     Kept as its own name so existing callers and tests still catch it, but it is a
     ``ProviderUnavailable`` — ``lookup.py`` catches the base and never names a vendor.
@@ -361,8 +369,9 @@ def _request(session: requests.Session, method: str, url: str, **kwargs) -> requ
     The 429 backoff itself lives in the session's transport adapter (``_RETRY``), not
     here — urllib3 already implements exponential backoff that honours ``Retry-After``,
     and a hand-rolled loop would only be a worse copy of it. What is left for this
-    function is naming the three refusals, because they are three different things to
-    a reader: a bad key, an empty wallet, and *slow down*.
+    function is naming the refusals, because they are different things to a reader: a
+    bad key, an empty wallet, *slow down*, and a request the provider will not take —
+    which carries the response body, the only place that says why.
 
     Every request but ``GET /account`` — the one the rate limit exempts — first takes a
     place in the shared budget.
@@ -386,8 +395,21 @@ def _request(session: requests.Session, method: str, url: str, **kwargs) -> requ
         raise BetterContactUnavailable(
             "BetterContact credits are exhausted (402)", ErrorType.PROVIDER_OUT_OF_CREDITS)
 
+    if 400 <= resp.status_code < 500 and resp.status_code not in _TRANSIENT_4XX:
+        raise BetterContactUnavailable(
+            f"BetterContact refused the request ({resp.status_code}): {_refusal_body(resp)}",
+            ErrorType.PROVIDER_REJECTED)
+
     resp.raise_for_status()
     return resp
+
+
+def _refusal_body(resp: requests.Response) -> str:
+    """What the provider said about a request it refused, on one line and cut short."""
+    text = " ".join(resp.text.split())
+    if len(text) > _REFUSAL_BODY_CHARS:
+        text = f"{text[:_REFUSAL_BODY_CHARS]}…"
+    return text or "no explanation given"
 
 
 def _submit(session: requests.Session, url: str, body: dict) -> str:
